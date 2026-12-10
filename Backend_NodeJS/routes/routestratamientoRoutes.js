@@ -15,7 +15,8 @@ router.delete('/catalogo/:id',     controller.eliminarPrestacionCatalogo);
 // ==========================================
 router.post('/asignar-lote',       controller.asignarTratamientosLote);
 router.get('/paciente/:id',        controller.getTratamientosPorPaciente);
-router.delete('/:id',              controller.eliminarTratamiento);
+router.post('/:id/anular',         controller.anularTratamiento);   // v4.9.0: anular con motivo
+router.delete('/:id',              controller.eliminarTratamiento);   // v4.9.0: ya no borra, anula
 
 // ==========================================
 // --- CONSENTIMIENTO MSP-024 ---

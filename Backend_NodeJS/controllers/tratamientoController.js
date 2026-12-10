@@ -514,6 +514,7 @@ const getTratamientosPorPaciente = async (req, res) => {
                     t.Costo_Total,
                     t.Saldo_Pendiente,
                     t.Estado_Tratamiento,
+                    t.Motivo_Anulacion, t.Fecha_Anulacion,
                     t.ID_Convenio, cv.Nombre AS Convenio_Nombre, t.Numero_Autorizacion,
                     ISNULL(t.Monto_Convenio, 0) AS Monto_Convenio, ISNULL(t.Saldo_Convenio, 0) AS Saldo_Convenio, t.Estado_Cobro_Convenio, ISNULL(t.Descuento_Convenio, 0) AS Descuento_Convenio,
                     cq.Cuotas_Activas, cq.Cuotas_Base, cq.Cuotas_Vencido_Base,
@@ -539,76 +540,56 @@ const getTratamientosPorPaciente = async (req, res) => {
 };
 
 // 5. ELIMINAR TRATAMIENTO
-const eliminarTratamiento = async (req, res) => {
+// 5. ANULAR TRATAMIENTO CON MOTIVO (v4.9.0, traído de AMETRA Advanced — trazabilidad)
+// Antes el plan se BORRABA físicamente (sin motivo ni rastro) y el MSP-024 firmado quedaba
+// huérfano. Ahora queda ANULADO y visible en el historial: quién, cuándo y por qué. Se rechaza
+// si tiene pagos, si el periodo está cerrado o si el seguro ya avanzó el cobro.
+const anularPlan = async (req, res, motivo) => {
+    const pool = await getConnection();
+    const idPlan = parseInt(req.params.id, 10);
+    motivo = String(motivo || '').trim().slice(0, 300);
+    if (!idPlan) return res.status(400).json({ status: 'Error', message: 'Plan no válido.' });
+    if (motivo.length < 5) return res.status(400).json({ status: 'Error', message: 'Indique el motivo de la anulación (mínimo 5 caracteres).' });
+    let tx;
     try {
-        const pool = await getConnection();
-        const idPlan = req.params.id;
+        const t = (await pool.request().input('id', sql.Int, idPlan)
+            .query('SELECT ID_Plan, ID_Paciente, Fecha_Inicio, Estado_Tratamiento, ID_Convenio FROM Tratamientos_Plan WHERE ID_Plan = @id')).recordset[0];
+        if (!t) return res.status(404).json({ status: 'Error', message: 'El tratamiento no existe.' });
+        if (String(t.Estado_Tratamiento || '').toUpperCase() === 'ANULADO') return res.status(409).json({ status: 'Error', message: 'El tratamiento ya está anulado.' });
+        const pagos = (await pool.request().input('id', sql.Int, idPlan).query('SELECT COUNT(*) AS n FROM Pagos WHERE ID_Plan = @id')).recordset[0].n;
+        if (pagos > 0) return res.status(403).json({ status: 'Error', message: 'No se puede anular: ya existen pagos vinculados a este tratamiento (registre la devolución en caja).' });
+        const cierre = await pool.request().input('fecha', sql.DateTime, t.Fecha_Inicio)
+            .query("SELECT TOP 1 ID_Cierre FROM CIERRES_FINANCIEROS WHERE @fecha BETWEEN Periodo_Desde AND Periodo_Hasta AND Estado = 'Cerrado'");
+        if (cierre.recordset.length) return res.status(403).json({ status: 'Error', message: 'No se puede anular: el periodo financiero ya fue cerrado.' });
 
-        const infoTratamiento = await pool.request()
-            .input('id', sql.Int, idPlan)
-            .query("SELECT Fecha_Inicio FROM Tratamientos_Plan WHERE ID_Plan = @id");
-
-        if (infoTratamiento.recordset.length === 0) {
-            return res.status(404).json({ status: "Error", message: "El tratamiento no existe." });
+        tx = new sql.Transaction(pool); await tx.begin();
+        const idUsuario = (req.usuarioAuth && req.usuarioAuth.id_usuario) || null;
+        // Seguro: se retira la cobertura (falla si ya se envió o pagó al convenio)
+        if (t.ID_Convenio) {
+            const { aplicarCobertura } = require('../services/coberturaConvenio');
+            await aplicarCobertura(tx, idPlan, { idConvenio: null, idUsuario });
         }
-
-        const { Fecha_Inicio } = infoTratamiento.recordset[0];
-
-        const checkPago = await pool.request()
-            .input('id', sql.Int, idPlan)
-            .query("SELECT COUNT(*) as cuenta FROM Pagos WHERE ID_Plan = @id");
-
-        if (checkPago.recordset[0].cuenta > 0) {
-            return res.status(403).json({ 
-                status: "Error", 
-                message: "No se puede eliminar: Ya existen pagos vinculados a este tratamiento." 
-            });
-        }
-
-        const checkCierre = await pool.request()
-            .input('fecha', sql.DateTime, Fecha_Inicio)
-            .query(`
-                SELECT TOP 1 ID_Cierre 
-                FROM CIERRES_FINANCIEROS 
-                WHERE @fecha BETWEEN Periodo_Desde AND Periodo_Hasta 
-                AND Estado = 'Cerrado'
-            `);
-
-        if (checkCierre.recordset.length > 0) {
-            return res.status(403).json({ 
-                status: "Error", 
-                message: "No se puede eliminar: El periodo contable ya fue cerrado." 
-            });
-        }
-
-        const transaction = new sql.Transaction(pool);
-        await transaction.begin();
-        try {
-            // El Odontograma debe reflejar lo REAL: si se borra el plan que "resolvía" una
-            // patología (el espejo con ID_Plan_Tratamiento = este plan), esa fila Evolucion
-            // también se borra — la pieza vuelve a mostrar su hallazgo Inicial pendiente en
-            // vez de seguir mostrando un tratamiento que ya no existe.
-            await transaction.request()
-                .input('id', sql.Int, idPlan)
-                .query("DELETE FROM Odontograma WHERE ID_Plan_Tratamiento = @id");
-
-            await transaction.request()
-                .input('id', sql.Int, idPlan)
-                .query("DELETE FROM Tratamientos_Plan WHERE ID_Plan = @id");
-
-            await transaction.commit();
-        } catch (err) {
-            await transaction.rollback();
-            throw err;
-        }
-
-        res.json({ status: "Success", message: "Tratamiento eliminado correctamente." });
-
+        // Cuotas pendientes del plan: se desactivan
+        await tx.request().input('id', sql.Int, idPlan).query('UPDATE Tratamiento_Cuotas SET Activo = 0 WHERE ID_Plan = @id AND Activo = 1');
+        // Odontograma: el espejo de este plan se retira (la pieza vuelve a su hallazgo pendiente), igual que antes
+        await tx.request().input('id', sql.Int, idPlan).query('DELETE FROM Odontograma WHERE ID_Plan_Tratamiento = @id');
+        await tx.request().input('id', sql.Int, idPlan).input('m', sql.NVarChar(300), motivo).input('u', sql.Int, idUsuario)
+            .query(`UPDATE Tratamientos_Plan SET Estado_Tratamiento = 'ANULADO', Saldo_Pendiente = 0, Saldo_Convenio = 0,
+                    Motivo_Anulacion = @m, Fecha_Anulacion = GETDATE(), ID_Usuario_Anula = @u WHERE ID_Plan = @id`);
+        await tx.commit(); tx = null;
+        res.json({ status: 'Success', message: 'Tratamiento anulado. Queda en el historial con el motivo.' });
     } catch (error) {
-        console.error("❌ Error en eliminarTratamiento:", error);
-        res.status(500).json({ status: "Error", message: "Error interno del servidor al procesar el borrado." });
+        if (tx) { try { await tx.rollback(); } catch (_) { } }
+        console.error('❌ Error al anular el tratamiento:', error);
+        res.status(/convenio|seguro|planilla/i.test(error.message) ? 409 : 500).json({ status: 'Error', message: error.message });
     }
 };
+
+// POST /tratamientos/:id/anular { motivo }
+const anularTratamiento = (req, res) => anularPlan(req, res, req.body && req.body.motivo);
+
+// DELETE /tratamientos/:id — lo sigue usando la app móvil: ya no borra, ANULA (motivo opcional en el cuerpo)
+const eliminarTratamiento = (req, res) => anularPlan(req, res, (req.body && req.body.motivo) || 'Retirado sin motivo (app móvil / versión anterior)');
 
 // 6. ELIMINAR PRESTACIÓN DEL CATÁLOGO
 const eliminarPrestacionCatalogo = async (req, res) => {
@@ -671,6 +652,7 @@ module.exports = {
     guardarOEditarPrestacion,
     guardarNuevaPrestacion,
     asignarTratamientosLote,
+    anularTratamiento,
     getTratamientosPorPaciente,
     eliminarTratamiento,
     eliminarPrestacionCatalogo,

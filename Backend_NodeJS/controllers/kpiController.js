@@ -74,7 +74,7 @@ const kpiController = {
                     FROM Tratamientos_Plan TP
                     JOIN Pacientes P ON TP.ID_Paciente = P.ID_Paciente
                     WHERE P.ID_Clinica = @id_cli 
-                    AND CAST(TP.Fecha_Inicio AS DATE) BETWEEN @fIn AND @fOut
+                    AND CAST(TP.Fecha_Inicio AS DATE) BETWEEN @fIn AND @fOut AND ISNULL(TP.Estado_Tratamiento, '') <> 'ANULADO'   -- v4.9.0: anulados no son venta
                     GROUP BY Nombre_Tratamiento
                     ORDER BY Total_Generado DESC
                 `),
@@ -108,7 +108,7 @@ const kpiController = {
                             SELECT TP.ID_Medico AS ID_Doctor, TP.ID_Paciente
                             FROM Tratamientos_Plan TP
                             JOIN Pacientes P ON TP.ID_Paciente = P.ID_Paciente
-                            WHERE P.ID_Clinica = @id_cli AND CAST(TP.Fecha_Inicio AS DATE) BETWEEN @fIn AND @fOut
+                            WHERE P.ID_Clinica = @id_cli AND CAST(TP.Fecha_Inicio AS DATE) BETWEEN @fIn AND @fOut AND ISNULL(TP.Estado_Tratamiento, '') <> 'ANULADO'
                             UNION
                             -- Pacientes con abonos/pagos generados a nombre del médico
                             SELECT TP.ID_Medico AS ID_Doctor, PG.ID_Paciente
@@ -450,7 +450,7 @@ const kpiController = {
                          JOIN Pacientes P ON TP.ID_Paciente = P.ID_Paciente
                          LEFT JOIN Usuarios U ON TP.ID_Medico = U.ID_Usuario
                          WHERE P.ID_Clinica = @id_cli AND CAST(TP.Fecha_Inicio AS DATE) BETWEEN @fIn AND @fOut
-                           AND TP.Nombre_Tratamiento = @valor
+                           AND TP.Nombre_Tratamiento = @valor AND ISNULL(TP.Estado_Tratamiento, '') <> 'ANULADO'
                          ORDER BY TP.Fecha_Inicio DESC`;
                 break;
             case 'pacientes':

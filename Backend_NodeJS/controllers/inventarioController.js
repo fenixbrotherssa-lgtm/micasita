@@ -1,4 +1,5 @@
 const { getConnection, sql } = require('../config/db');
+const { fechaSQL } = require('../services/fechaSQL');   // v4.9.0: 'AAAA-MM-DD' → fecha local (antes filtraba/guardaba un día menos)
 const bcrypt = require('bcrypt');
 const PDFDocument = require('pdfkit');
 
@@ -57,7 +58,7 @@ const inventarioController = {
                 .input('pre',  sql.Decimal(18, 2), precio)
                 .input('cant', sql.Int,            cantidad)
                 .input('fac',  sql.NVarChar,       factura || null)
-                .input('fec',  sql.Date,           fecha || null)
+                .input('fec',  sql.Date,           fechaSQL(fecha || null))
                 .input('min',  sql.Int,            stock_minimo || 5);
 
             if (id_item) {

@@ -1,4 +1,5 @@
 const { getConnection, sql } = require('../config/db');
+const { fechaSQL } = require('../services/fechaSQL');   // v4.9.0: 'AAAA-MM-DD' → fecha local (antes filtraba/guardaba un día menos)
 
 // Mismos estados que usa kpiController para que "cita atendida" signifique lo mismo en todo el sistema.
 const ESTADOS_ATENDIDA = "'Atendida','Atendido','Finalizada','Finalizado','Completada','Completado','Realizada','Realizado'";
@@ -29,7 +30,7 @@ const crmController = {
                     SELECT COUNT(*) as Total_Pacientes FROM Pacientes WHERE ID_Clinica = @id_cli AND Activo = 1
                 `),
                 hayRango
-                    ? pool.request().input('id_cli', sql.Int, id_clinica).input('fIn', sql.Date, fecha_inicio).input('fOut', sql.Date, fecha_fin).query(`
+                    ? pool.request().input('id_cli', sql.Int, id_clinica).input('fIn', sql.Date, fechaSQL(fecha_inicio)).input('fOut', sql.Date, fechaSQL(fecha_fin)).query(`
                         SELECT COUNT(*) as Nuevos FROM Pacientes
                         WHERE ID_Clinica = @id_cli AND Activo = 1 AND CAST(Fecha_Registro AS DATE) BETWEEN @fIn AND @fOut
                     `)
@@ -39,7 +40,7 @@ const crmController = {
                           AND MONTH(Fecha_Registro) = MONTH(GETDATE()) AND YEAR(Fecha_Registro) = YEAR(GETDATE())
                     `),
                 (hayRango
-                    ? pool.request().input('id_cli', sql.Int, id_clinica).input('fIn', sql.Date, fecha_inicio).input('fOut', sql.Date, fecha_fin)
+                    ? pool.request().input('id_cli', sql.Int, id_clinica).input('fIn', sql.Date, fechaSQL(fecha_inicio)).input('fOut', sql.Date, fechaSQL(fecha_fin))
                     : pool.request().input('id_cli', sql.Int, id_clinica)
                 ).query(`
                     WITH VisitasPorPaciente AS (
@@ -129,7 +130,7 @@ const crmController = {
         try {
             const pool = await getConnection();
             const request = pool.request().input('id_cli', sql.Int, id_clinica);
-            if (hayRango) request.input('fIn', sql.Date, fecha_inicio).input('fOut', sql.Date, fecha_fin);
+            if (hayRango) request.input('fIn', sql.Date, fechaSQL(fecha_inicio)).input('fOut', sql.Date, fechaSQL(fecha_fin));
 
             const result = await request.query(`
                 SELECT

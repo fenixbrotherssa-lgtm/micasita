@@ -149,7 +149,17 @@ folders.forEach(dir => {
 // Las carpetas públicas quedan abiertas para que Electron pueda leer las imágenes y logos
 // Carpetas privadas: la firma .p12 de la clínica y los certificados médicos nunca se
 // descargan por /uploads (los certificados salen por /api/certificados con permiso o token).
-app.use(['/uploads/facturacion/p12', '/uploads/certificados', '/uploads/documentos_firmados'], (req, res) => res.status(404).end());
+// v4.9.0 (auditoría de AMETRA Advanced) — LISTA BLANCA: solo estas carpetas se sirven directo. Todo lo demás
+// (galería clínica con RX/DICOM, certificados, documentos firmados, la firma .p12 del SRI…) da 404: sale por /api
+// con sesión o con URL firmada. La ruta se DECODIFICA y NORMALIZA antes de decidir: %2F, //, /./, barra invertida
+// o mayúsculas ya no saltan el bloqueo (antes /uploads/facturacion%2Fp12/... se servía).
+const UPLOADS_PUBLICAS = ['logos/', 'inventario/', 'vouchers/', 'recetas/', 'facturacion/pdf/', 'facturacion/xml_firmados/'];
+app.use('/uploads', (req, res, next) => {
+    let p; try { p = decodeURIComponent(req.path); } catch (_) { return res.status(404).end(); }
+    p = path.posix.normalize(p.split('\\').join('/')).replace(/^\/+/, '').toLowerCase();
+    if (p.includes('..') || p.includes('\u0000') || !UPLOADS_PUBLICAS.some(c => p.startsWith(c))) return res.status(404).end();
+    next();
+});
 app.use('/uploads', express.static(path.join(baseDir, 'uploads')));
 app.use('/assets', express.static(path.join(baseDir, 'assets')));
 
@@ -169,6 +179,9 @@ app.get('/socket.io/socket.io.js', (req, res) => {
 
 // 🔓 RUTA PÚBLICA (No requiere Token para poder iniciar sesión)
 app.use('/api/auth', require('./routes/authRoutes'));
+
+// 🔓 v4.9.0: archivos clínicos privados con URL firmada temporal (sin token: valida la firma)
+app.use('/api/archivos', require('./routes/archivosRoutes'));
 
 // 🔓 VERIFICACIÓN DE RECETA POR QR — el que escanea el código impreso (paciente,
 // farmacéutico) nunca inició sesión en el sistema, así que esta ruta puntual va ANTES del
@@ -202,6 +215,7 @@ app.use('/api/caja', verificarToken, require('./routes/cajaRoutes'));
 app.use('/api/gastos', verificarToken, require('./routes/gastosRoutes'));
 app.use('/api/presupuestos', verificarToken, require('./routes/presupuestos'));
 app.use('/api/tratamientos', verificarToken, require('./routes/routestratamientoRoutes'));
+app.use('/api/imagenes', verificarToken, require('./routes/imagenesRoutes'));   // v4.9.0: RX/DICOM privados (visor del odontograma)
 app.use('/api/inventario', verificarToken, require('./routes/inventarioRoutes'));
 app.use('/api/citas', verificarToken, require('./routes/citasRoutes'));
 app.use('/api/kpi', verificarToken, require('./routes/kpiRoutes'));

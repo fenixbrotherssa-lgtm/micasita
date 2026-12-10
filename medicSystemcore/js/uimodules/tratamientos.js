@@ -86,17 +86,18 @@ window.tratamientosModule = {
                         <td style="padding:12px; font-weight:500;">$${costo.toFixed(2)}</td>
                         <td style="padding:12px; color:#b91c1c; font-weight:bold;">$${saldo.toFixed(2)}</td>
                         <td style="padding:12px;">
-                            <span class="badge-estado estado-${(t.Estado_Tratamiento || 'pendiente').toLowerCase()}">
+                            <span class="badge-estado estado-${(t.Estado_Tratamiento || 'pendiente').toLowerCase()}" ${t.Estado_Tratamiento === 'ANULADO' ? 'style="background:#f1f5f9;color:#64748b;text-decoration:line-through;"' : ''}>
                                 ${t.Estado_Tratamiento}
                             </span>
+                            ${t.Estado_Tratamiento === 'ANULADO' && t.Motivo_Anulacion ? `<small style="display:block;color:#b91c1c;margin-top:3px" title="${String(t.Motivo_Anulacion).replace(/"/g, '&quot;')}">Motivo: ${String(t.Motivo_Anulacion).slice(0, 60).replace(/</g, '&lt;')}</small>` : ''}
                         </td>
                         <td style="padding:12px; text-align:center;">
-                            <button onclick="window.borrarTratamientoAsignado(${t.ID_Plan})" 
-                                    style="background:none; border:none; color:#cbd5e1; cursor:pointer; transition:color 0.2s;" 
-                                    onmouseover="this.style.color='#ef4444'" 
+                            ${['ANULADO', 'PAGADO'].includes(t.Estado_Tratamiento) ? '' : `<button onclick="window.borrarTratamientoAsignado(${t.ID_Plan})" title="Anular con motivo"
+                                    style="background:none; border:none; color:#cbd5e1; cursor:pointer; transition:color 0.2s;"
+                                    onmouseover="this.style.color='#ef4444'"
                                     onmouseout="this.style.color='#cbd5e1'">
-                                <i class="fas fa-trash-alt"></i>
-                            </button>
+                                <i class="fas fa-ban"></i>
+                            </button>`}
                         </td>
                     </tr>
                 `;
@@ -1139,11 +1140,39 @@ window.renderCatalogoLateral = async function() {
             return;
         }
 
-        contenedor.innerHTML = window.router.catalogoPrestaciones.map(s => `
+        // v4.9.0 (de AMETRA Advanced): buscador + aviso de servicios sin tarifa ($0)
+        let filtros = document.getElementById('cat-filtros');
+        if (!filtros) {
+            contenedor.insertAdjacentHTML('beforebegin', `<div id="cat-filtros" style="display:grid; gap:6px; margin:0 15px 10px; box-sizing:border-box;">
+                <input id="cat-filtro-texto" type="search" placeholder="Buscar servicio…" style="width:100%; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; font-size:0.8rem; box-sizing:border-box;">
+                <div id="cat-filtro-info" style="font-size:0.7rem; color:#94a3b8;"></div></div>`);
+            document.getElementById('cat-filtro-texto').oninput = () => window.pintarCatalogoLateral();
+        }
+        window.pintarCatalogoLateral();
+    } catch (error) {
+        console.error("Error al renderizar catálogo lateral", error);
+    }
+};
+
+window.pintarCatalogoLateral = function() {
+    const contenedor = document.getElementById('listaCatalogo');
+    if (!contenedor) return;
+    {
+        const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const txt = norm((document.getElementById('cat-filtro-texto') || {}).value);
+        const visibles = (window.router.catalogoPrestaciones || [])
+            .filter(s => !txt || norm(s.Nombre_Prestacion).includes(txt))
+            .sort((a, b) => String(a.Nombre_Prestacion || '').localeCompare(String(b.Nombre_Prestacion || ''), 'es'));
+        const sinTarifa = visibles.filter(s => !(Number(s.Precio_Base) > 0)).length;
+        const info = document.getElementById('cat-filtro-info');
+        if (info) info.innerHTML = `${visibles.length} servicio(s)${sinTarifa ? ` · <span style="color:#b45309">${sinTarifa} sin tarifa</span>` : ''}`;
+        if (!visibles.length) { contenedor.innerHTML = '<p style="text-align:center; color:#94a3b8; font-size:0.8rem; margin-top:20px;">Sin servicios con ese nombre.</p>'; return; }
+
+        contenedor.innerHTML = visibles.map(s => `
             <div class="catalogo-card" style="display:flex; justify-content:space-between; align-items:center; background:white; padding:10px; margin-bottom:8px; border-radius:8px; border:1px solid #e2e8f0;">
                 <div>
                     <div style="font-weight: bold; color: #1e293b; font-size: 0.85rem;">${s.Nombre_Prestacion}</div>
-                    <div style="color: #10b981; font-weight: 800; font-size: 0.8rem;">$${parseFloat(s.Precio_Base).toFixed(2)}</div>
+                    ${Number(s.Precio_Base) > 0 ? `<div style="color: #10b981; font-weight: 800; font-size: 0.8rem;">$${parseFloat(s.Precio_Base).toFixed(2)}</div>` : '<div style="color:#b45309; font-weight:700; font-size:0.75rem;">$0.00 · sin tarifa</div>'}
                 </div>
                 <div style="display:flex; gap:4px;">
                     <button onclick="window.editarPrestacion(${s.ID_Prestacion})" title="Editar nombre o precio" style="background: none; border: none; color: #cbd5e1; cursor: pointer; transition: color 0.2s;" onmouseover="this.style.color='#4f46e5'" onmouseout="this.style.color='#cbd5e1'">
@@ -1155,8 +1184,6 @@ window.renderCatalogoLateral = async function() {
                 </div>
             </div>
         `).join('');
-    } catch (error) {
-        console.error("Error al renderizar catálogo lateral", error);
     }
 };
 
@@ -1256,28 +1283,32 @@ window.borrarPrestacion = function(id) {
 // ==========================================
 // FUNCIÓN: BORRAR TRATAMIENTO ASIGNADO
 // ==========================================
+// v4.9.0 (de AMETRA Advanced): el plan ya no se borra; se ANULA con motivo (queda en el historial)
 window.borrarTratamientoAsignado = function(id) {
     Swal.fire({
-        title: '¿Deseas eliminar este procedimiento?',
-        text: "Esta acción no se puede deshacer.",
+        title: '¿Anular este procedimiento?',
+        html: 'Queda en el historial del paciente como <b>ANULADO</b>, con su motivo, quién lo anuló y cuándo. Si tenía seguro o cuotas, se retiran.',
         icon: 'question',
+        input: 'text',
+        inputPlaceholder: 'Motivo (ej. el paciente desistió, error de registro…)',
+        inputValidator: v => (!v || v.trim().length < 5) ? 'Indique el motivo (mínimo 5 caracteres)' : null,
         showCancelButton: true,
-        confirmButtonColor: '#ef4444', // Rojo para borrado
+        confirmButtonColor: '#ef4444', // Rojo para anulación
         cancelButtonColor: '#6b7280',  // Gris neutro
-        confirmButtonText: 'Sí, eliminar',
+        confirmButtonText: 'Sí, anular',
         cancelButtonText: 'Cancelar',
         reverseButtons: true // Pone el botón de cancelar a la izquierda
     }).then((result) => {
         if (result.isConfirmed) {
-            
+
             // 1. Llamada al API con manejo de errores robusto
-            window.api.delete(`/tratamientos/${id}`)
+            window.api.post(`/tratamientos/${id}/anular`, { motivo: result.value.trim() })
                 .then(res => {
-                    // SI EL BORRADO ES EXITOSO (Status 200)
+                    if (res && res.status === 'Error') throw new Error(res.message);
                     Swal.fire({
                         icon: 'success',
-                        title: 'Eliminado',
-                        text: 'El procedimiento ha sido removido correctamente.',
+                        title: 'Anulado',
+                        text: 'El procedimiento quedó anulado con su motivo.',
                         timer: 1500,
                         showConfirmButton: false
                     });

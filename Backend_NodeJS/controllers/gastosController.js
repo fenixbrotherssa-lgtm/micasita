@@ -1,4 +1,5 @@
 ﻿const { getConnection, sql } = require('../config/db');
+const { fechaSQL } = require('../services/fechaSQL');   // v4.9.0: 'AAAA-MM-DD' → fecha local (antes filtraba/guardaba un día menos)
 const bcrypt = require('bcrypt');
 
 const gastosController = {
@@ -134,21 +135,21 @@ const gastosController = {
             // B. PRODUCCIÓN
             const resProd = await pool.request()
                 .input('cli', sql.Int, cli)
-                .input('f1', sql.Date, f1)
-                .input('f2', sql.Date, f2)
+                .input('f1', sql.Date, fechaSQL(f1))
+                .input('f2', sql.Date, fechaSQL(f2))
                 .query(`
                     SELECT SUM(TP.Costo_Total) as Total 
                     FROM Tratamientos_Plan TP
                     INNER JOIN Pacientes P ON TP.ID_Paciente = P.ID_Paciente
-                    WHERE CAST(TP.Fecha_Inicio AS DATE) BETWEEN @f1 AND @f2
+                    WHERE CAST(TP.Fecha_Inicio AS DATE) BETWEEN @f1 AND @f2 AND ISNULL(TP.Estado_Tratamiento, '') <> 'ANULADO'   /* v4.9.0: anulados no cuentan */
                     ${esTodas ? "" : " AND P.ID_Clinica = @cli "}
                 `);
 
             // C. PAGOS / RECAUDACIÓN (DE PACIENTES)
             const resPagos = await pool.request()
                 .input('cli', sql.Int, cli)
-                .input('f1', sql.Date, f1)
-                .input('f2', sql.Date, f2)
+                .input('f1', sql.Date, fechaSQL(f1))
+                .input('f2', sql.Date, fechaSQL(f2))
                 .query(`
                     SELECT 
                         P.ID_Pago, P.Monto, P.Metodo_Pago, P.Concepto, P.Fecha_Pago, P.Ruta_Voucher_Img,
@@ -164,8 +165,8 @@ const gastosController = {
             // D. GASTOS E INGRESOS MANUALES (INCLUYE VOUCHER)
             const resManuales = await pool.request()
                 .input('cli', sql.Int, cli)
-                .input('f1', sql.Date, f1)
-                .input('f2', sql.Date, f2)
+                .input('f1', sql.Date, fechaSQL(f1))
+                .input('f2', sql.Date, fechaSQL(f2))
                 .query(`
                     SELECT G.ID_Gasto, G.Tipo, G.Categoria, G.Monto, G.Descripcion, G.Fecha, 
                            U.Nombres + ' ' + U.Apellidos as Responsable, G.Metodo_Pago, 
@@ -178,8 +179,8 @@ const gastosController = {
             // E. ARQUEOS DE CAJA
             const resCaja = await pool.request()
                 .input('cli', sql.Int, cli)
-                .input('f1', sql.Date, f1)
-                .input('f2', sql.Date, f2)
+                .input('f1', sql.Date, fechaSQL(f1))
+                .input('f2', sql.Date, fechaSQL(f2))
                 .query(`
                     SELECT C.ID_Caja, C.Monto_Final_Real, U.Nombres + ' ' + U.Apellidos as Nombre_Usuario, 
                            C.Fecha_Apertura, C.Estado, C.Diferencia, C.Efectivo_Real, C.Transferencia_Real, C.Tarjeta_Real
@@ -192,13 +193,13 @@ const gastosController = {
             // F. PACIENTES ATENDIDOS
             const resAtendidos = await pool.request()
                 .input('cli', sql.Int, cli)
-                .input('f1', sql.Date, f1)
-                .input('f2', sql.Date, f2)
+                .input('f1', sql.Date, fechaSQL(f1))
+                .input('f2', sql.Date, fechaSQL(f2))
                 .query(`
                     SELECT COUNT(DISTINCT TP.ID_Paciente) AS Total
                     FROM Tratamientos_Plan TP
                     INNER JOIN Pacientes P ON TP.ID_Paciente = P.ID_Paciente
-                    WHERE CAST(TP.Fecha_Inicio AS DATE) BETWEEN @f1 AND @f2
+                    WHERE CAST(TP.Fecha_Inicio AS DATE) BETWEEN @f1 AND @f2 AND ISNULL(TP.Estado_Tratamiento, '') <> 'ANULADO'   /* v4.9.0: anulados no cuentan */
                     ${esTodas ? "" : " AND P.ID_Clinica = @cli "}
                 `);
 
@@ -294,7 +295,7 @@ const gastosController = {
             // Bloqueo por cierre antes de borrar
             const gInfo = await pool.request().input('id', sql.Int, id).query("SELECT Fecha, ID_Clinica FROM Gastos WHERE ID_Gasto = @id");
             if (gInfo.recordset.length > 0) {
-                const check = await pool.request().input('f', sql.Date, gInfo.recordset[0].Fecha).input('c', sql.Int, gInfo.recordset[0].ID_Clinica)
+                const check = await pool.request().input('f', sql.Date, fechaSQL(gInfo.recordset[0].Fecha)).input('c', sql.Int, gInfo.recordset[0].ID_Clinica)
                     .query("SELECT ID_Cierre FROM Cierres_Financieros WHERE @f BETWEEN Periodo_Desde AND Periodo_Hasta AND ID_Clinica = @c AND Estado = 'CERRADO'");
                 if (check.recordset.length > 0) return res.json({ status: "Error", message: "Este movimiento pertenece a un periodo cerrado." });
             }
@@ -336,8 +337,8 @@ const gastosController = {
 
             // --- VALIDACIÓN DE SEGURIDAD BASADA EN TU TABLA 'CAJA' ---
             const cajasPendientes = await pool.request()
-                .input('d', sql.Date, desde)
-                .input('h', sql.Date, hasta)
+                .input('d', sql.Date, fechaSQL(desde))
+                .input('h', sql.Date, fechaSQL(hasta))
                 .input('c', sql.Int, id_clinica)
                 .query(`
                     SELECT COUNT(*) as Pendientes 
@@ -356,8 +357,8 @@ const gastosController = {
 
             // 1. Calcular recaudación real de pagos
             const resPagos = await pool.request()
-                .input('d', sql.Date, desde)
-                .input('h', sql.Date, hasta)
+                .input('d', sql.Date, fechaSQL(desde))
+                .input('h', sql.Date, fechaSQL(hasta))
                 .input('c', sql.Int, id_clinica)
                 .query(`SELECT 
                     ISNULL(SUM(CASE WHEN Metodo_Pago LIKE '%EFECTIVO%' THEN Monto ELSE 0 END), 0) as Efectivo,
@@ -370,8 +371,8 @@ const gastosController = {
 
             // 2. Calcular Ingresos y Egresos manuales (desde tabla Gastos)
             const resAdmin = await pool.request()
-                .input('d', sql.Date, desde)
-                .input('h', sql.Date, hasta)
+                .input('d', sql.Date, fechaSQL(desde))
+                .input('h', sql.Date, fechaSQL(hasta))
                 .input('c', sql.Int, id_clinica)
                 .query(`SELECT 
                     ISNULL(SUM(CASE WHEN Tipo = 'Ingreso' THEN Monto ELSE 0 END), 0) as Ing_Manual,
@@ -384,8 +385,8 @@ const gastosController = {
 
             // 3. Insertar en CIERRES_FINANCIEROS (Nombres exactos de tus columnas)
             const resultadoInsercion = await pool.request()
-                .input('d', sql.Date, desde)
-                .input('h', sql.Date, hasta)
+                .input('d', sql.Date, fechaSQL(desde))
+                .input('h', sql.Date, fechaSQL(hasta))
                 .input('in', sql.Decimal(18,2), p.Total_Pagos + a.Ing_Manual)
                 .input('out', sql.Decimal(18,2), a.Egresos)
                 .input('efec', sql.Decimal(18,2), p.Efectivo)

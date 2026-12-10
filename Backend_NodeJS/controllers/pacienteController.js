@@ -1,4 +1,5 @@
 ﻿const { getConnection, sql } = require('../config/db');
+const { fechaSQL } = require('../services/fechaSQL');   // v4.9.0: 'AAAA-MM-DD' → fecha local (antes filtraba/guardaba un día menos)
 const fs = require('fs');
 const path = require('path');
 
@@ -86,7 +87,7 @@ const crearPaciente = async (req, res) => {
             .input('nom', sql.NVarChar, nombres)
             .input('ape', sql.NVarChar, apellidos || '')
             .input('dni', sql.VarChar, dni)
-            .input('f_nac', sql.Date, fecha_nac || null)
+            .input('f_nac', sql.Date, fechaSQL(fecha_nac || null))
             .input('tel', sql.VarChar, telFinal)
             .input('mail', sql.VarChar, email || '')
             .input('id_cli', sql.Int, parseInt(id_clinica))
@@ -268,7 +269,9 @@ const guardarAnamnesis = async (req, res) => {
         const procesarCampo = (nuevo, viejo) => {
             const n = (nuevo || '').trim(); const v = (viejo || '').trim();
             if (n === "" || n === v) return v;
-            const fecha = new Date().toISOString().split('T')[0];
+            // v4.9.0: fecha LOCAL (toISOString daba la de UTC: después de las 19:00 en Ecuador ponía el día siguiente)
+            const dHoy = new Date();
+            const fecha = `${dHoy.getFullYear()}-${String(dHoy.getMonth() + 1).padStart(2, '0')}-${String(dHoy.getDate()).padStart(2, '0')}`;
             return v !== "" ? `${v} | [${fecha}]: ${n}` : `[${fecha}]: ${n}`;
         };
         await pool.request().input('id', sql.Int, id_paciente).input('enf', sql.NVarChar, procesarCampo(enfermedades_sistemicas, h.enf)).input('ale', sql.NVarChar, procesarCampo(alergias, h.ale)).input('med', sql.NVarChar, procesarCampo(medicamentos, h.med)).input('cir', sql.NVarChar, procesarCampo(cirugias_previas, h.cir)).input('obs', sql.NVarChar, procesarCampo(observaciones, h.obs))
@@ -365,7 +368,9 @@ const getImagenesPaciente = async (req, res) => {
             SELECT ID_Archivo, Tipo_Archivo as tipo, URL_Archivo as archivo, Fecha_Subida as fecha
             FROM Archivos_Multimedia WHERE ID_Paciente = @id ORDER BY Fecha_Subida DESC
         `);
-        res.json({ status: "Success", imagenes: result.recordset });
+        // v4.9.0: uploads/clinico ya no es público → cada archivo va con URL firmada temporal (LOPDP)
+        const urlFirmada = require('../services/urlFirmada');
+        res.json({ status: "Success", imagenes: result.recordset.map(r => Object.assign({}, r, { url_firmada: r.archivo ? urlFirmada.url(`clinico/${r.archivo}`) : null })) });
     } catch (error) {
         console.error("🔴 Error obteniendo imágenes clínicas:", error.message);
         res.status(500).json({ status: "Error", message: "No se pudieron cargar las imágenes." });
@@ -449,8 +454,8 @@ const getReportePrestacionesAdicional = async (req, res) => {
         `;
 
         // 3. PASO DE PARÁMETROS SEGUROS
-        request.input('desde', sql.Date, desde);
-        request.input('hasta', sql.Date, hasta);
+        request.input('desde', sql.Date, fechaSQL(desde));
+        request.input('hasta', sql.Date, fechaSQL(hasta));
         request.input('id_pre', sql.Int, idPre);
 
         const result = await request.query(query);

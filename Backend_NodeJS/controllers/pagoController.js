@@ -5,7 +5,13 @@ const { getConnection, sql } = require('../config/db');
  * Ajustado para usar la estructura real de SistemaOdonto_Pro
  */
 const registrarPago = async (req, res) => {
-    const { id_paciente, id_plan, monto, metodo, referencia, id_clinica, id_usuario_audit } = req.body;
+    let { id_paciente, id_plan, monto, metodo, referencia } = req.body;
+    // v4.9.0 (auditoría): el cajero y la sede salen de la SESIÓN, nunca del cuerpo de la petición
+    const auth = req.usuarioAuth || {};
+    const id_usuario_audit = auth.id_usuario;
+    const id_clinica = auth.id_clinica || parseInt(req.body.id_clinica, 10) || 1;
+    monto = Math.round(Number(String(monto ?? '').replace(',', '.')) * 100) / 100;
+    if (!(monto > 0)) return res.status(400).json({ status: 'Error', message: 'El monto del cobro debe ser mayor que cero.' });
     
     const rutaImagen = req.file ? `/uploads/vouchers/${req.file.filename}` : null; 
 
@@ -22,6 +28,19 @@ const registrarPago = async (req, res) => {
         await transaction.begin();
 
         try {
+            // 0a. El plan debe ser del paciente que paga; se BLOQUEA la fila para que dos cobros
+            //     simultáneos no pasen del saldo (v4.9.0)
+            const planPac = await transaction.request().input('pl', sql.Int, id_plan)
+                .query('SELECT ID_Paciente, Saldo_Pendiente, Estado_Tratamiento FROM Tratamientos_Plan WITH (UPDLOCK, ROWLOCK) WHERE ID_Plan = @pl');
+            if (!planPac.recordset.length || String(planPac.recordset[0].ID_Paciente) !== String(parseInt(id_paciente, 10))) {
+                await transaction.rollback();
+                return res.status(400).json({ status: "Error", message: "El plan seleccionado no pertenece a este paciente. Vuelva a abrir la pantalla de pagos desde el paciente correcto." });
+            }
+            const pl0 = planPac.recordset[0];
+            if (String(pl0.Estado_Tratamiento || '').toUpperCase() === 'ANULADO') { await transaction.rollback(); return res.status(409).json({ status: 'Error', message: 'El plan está ANULADO: no se puede cobrar.' }); }
+            const saldo0 = Number(pl0.Saldo_Pendiente || 0);
+            if (monto > saldo0 + 0.009) { await transaction.rollback(); return res.status(400).json({ status: 'Error', message: 'El monto (' + monto.toFixed(2) + ') supera el saldo pendiente del plan (' + saldo0.toFixed(2) + ').' }); }
+
             // 0. GUARDA ANTI DOBLE-CLIC: si este mismo pago (paciente+plan+monto+usuario)
             // ya se registró hace pocos segundos, no lo volvemos a insertar.
             const dupCheck = await transaction.request()

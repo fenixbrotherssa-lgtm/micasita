@@ -616,6 +616,47 @@ async function ensureSchemaExtendida(pool) {
         ]);
     });
 
+    // v4.9.0 — imágenes clínicas privadas (RX, DICOM, fotos) para el visor del odontograma (de AMETRA Advanced)
+    await paso('v4.9.0 crear Imagenes_Clinicas', async () => {
+        if (!(await existeTabla(pool, 'Imagenes_Clinicas'))) {
+            await pool.request().query(`CREATE TABLE Imagenes_Clinicas (
+                ID_Imagen INT IDENTITY(1,1) PRIMARY KEY,
+                ID_Paciente INT NOT NULL,
+                Area NVARCHAR(40) NULL,
+                Modalidad NVARCHAR(20) NOT NULL DEFAULT 'RX',      -- RX, TC, RM, ECO, FOTO, OTRO
+                Region NVARCHAR(120) NULL,
+                Lado CHAR(1) NULL,                                 -- D, I, C
+                Proyeccion NVARCHAR(80) NULL,                      -- panorámica, periapical, oclusal…
+                Zona NVARCHAR(60) NULL,
+                Fecha_Estudio DATE NULL,
+                Descripcion NVARCHAR(1000) NULL,
+                Archivo NVARCHAR(260) NOT NULL,
+                Nombre_Original NVARCHAR(260) NULL,
+                Formato NVARCHAR(10) NOT NULL,                     -- jpg, png, webp, dcm
+                Bytes INT NULL,
+                Huella CHAR(64) NULL,                              -- SHA-256 del archivo (integridad)
+                Anotaciones_JSON NVARCHAR(MAX) NULL,               -- mediciones y ajustes de vista
+                ID_Usuario INT NULL,
+                Fecha_Registro DATETIME NOT NULL DEFAULT GETDATE(),
+                Activo BIT NOT NULL DEFAULT 1,
+                Motivo_Baja NVARCHAR(400) NULL,
+                ID_Usuario_Baja INT NULL,
+                Fecha_Baja DATETIME NULL
+            );
+            CREATE INDEX IX_Imagenes_Paciente ON Imagenes_Clinicas (ID_Paciente, Activo, Fecha_Estudio DESC);`);
+            console.log('✅ [Schema]: Tabla Imagenes_Clinicas creada.');
+        }
+    });
+
+    // v4.9.0 — los planes ya no se borran: se ANULAN con motivo (quién, cuándo y por qué)
+    await paso('v4.9.0 tratamientos: anulación con motivo', async () => {
+        await agregarColumnas('Tratamientos_Plan', [
+            ['Motivo_Anulacion', 'NVARCHAR(300) NULL'],
+            ['Fecha_Anulacion', 'DATETIME NULL'],
+            ['ID_Usuario_Anula', 'INT NULL']
+        ]);
+    });
+
     // Identificador único de ESTA instalación (para el registro de instalaciones en
     // casrodsoft.com). Vive en la base de datos: si alguien copia el sistema completo a
     // otra máquina, el mismo ID aparece con otra huella de equipo y el panel lo alerta.

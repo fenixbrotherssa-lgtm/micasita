@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
+const { qrSello, dibujarSello } = require('./selloFirma');
 
 const AZUL = '#1e3a8a';
 const GRIS = '#475569';
@@ -83,6 +84,7 @@ const nombrePropio = v => limpio(v).toLocaleLowerCase('es').replace(/(^|[\s'-])(
  */
 async function generarCertificadoPdf(d) {
     const qr = await QRCode.toBuffer(d.urlVerificacion, { margin: 1, width: 220, errorCorrectionLevel: 'M' });
+    const qrFirma = d.firma ? await qrSello(d.firma) : null;   // v4.9.0: QR del firmante (estilo FirmaEC)
 
     return await new Promise((resolve, reject) => {
         const doc = new PDFDocument({
@@ -216,12 +218,7 @@ async function generarCertificadoPdf(d) {
 
         // Bloque de firma centrado en el espacio restante
         const xFirma = IZQ + 130, wFirma = DER - xFirma;
-        if (d.firma) {
-            doc.roundedRect(xFirma + 20, yPie + 8, wFirma - 40, 54, 6).lineWidth(0.8).strokeColor('#16a34a').stroke();
-            doc.fillColor('#15803d').font('Helvetica-Bold').fontSize(8).text('FIRMADO ELECTRÓNICAMENTE POR:', xFirma + 28, yPie + 15, { width: wFirma - 56, align: 'center' });
-            doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(9.5).text(limpio(d.firma.titular).toUpperCase(), xFirma + 28, doc.y + 2, { width: wFirma - 56, align: 'center' });
-            doc.fillColor(GRIS).font('Helvetica').fontSize(6.8).text(`${d.firma.emisor ? 'Certificado: ' + d.firma.emisor + ' · ' : ''}Validar en FirmaEC (firmaec.gob.ec)`, xFirma + 28, doc.y + 2, { width: wFirma - 56, align: 'center' });
-        }
+        if (d.firma) dibujarSello(doc, d.firma, qrFirma, { x: xFirma, y: yPie + 6, w: wFirma, qr: 64 });
         const yLineaFirma = yPie + 82;
         doc.moveTo(xFirma + 50, yLineaFirma).lineTo(DER - 50, yLineaFirma).lineWidth(0.8).strokeColor('#334155').stroke();
         doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(10).text(`Dr(a). ${nombreMedico}`, xFirma, yLineaFirma + 5, { width: wFirma, align: 'center' });

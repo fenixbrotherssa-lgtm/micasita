@@ -778,6 +778,8 @@ window.inventarioModule = {
             ? `SISTEMA: MEDIC SYSTEM PRO\nCLINICA: ${clinicaNombre}\nACTIVO: ${item.Nombre}\nCODIGO: ${codigoTexto}\nFECHA: ${fechaActual}\nESTADO: OPERATIVO`
             : `${urlBase}/ficha/${item.ID_Item}\n\nACTIVO: ${item.Nombre}\nID: ${codigoTexto}`;
 
+        // v4.9.0: QR generado aquí con la librería local (sin internet ni CDN) y enviado como imagen
+        const qrEtiquetaDataUrl = window.ametraQR ? window.ametraQR(contenidoQR, { tam: 310, oscuro: '#0f172a', nivel: 'H' }) : null;
         const win = window.open('', '_blank', 'width=500,height=600');
         win.document.write(`
             <html>
@@ -802,21 +804,22 @@ window.inventarioModule = {
                     .footer-info { font-size:9px; font-weight:700; color:#94a3b8; border-top:1px dashed #e2e8f0;
                                     padding-top:10px; margin-top:5px; text-transform:uppercase; }
                 </style>
-                <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
             </head>
             <body>
                 <div class="ticket">
                     <div class="header-brand">MEDIC SYSTEMS PRO</div>
                     <div class="hospital-name">${clinicaNombre}</div>
                     <div class="asset-title">${item.Nombre}</div>
-                    <div id="qrcode"></div>
+                    <div id="qrcode">${qrEtiquetaDataUrl ? `<img src="${qrEtiquetaDataUrl}">` : ''}</div>
                     <div class="id-badge">${codigoTexto}</div>
                     <div class="footer-info">ID ACTIVO: ${item.ID_Item} | FECHA: ${fechaActual}</div>
                 </div>
                 <script>
                     window.onload = function() {
                         try {
-                            if (typeof QRCode !== 'undefined') {
+                            if (document.querySelector('#qrcode img')) {   // v4.9.0: QR local ya incrustado
+                                setTimeout(() => { window.print(); window.onafterprint = () => window.close(); setTimeout(() => window.close(), 2500); }, 500);
+                            } else if (typeof QRCode !== 'undefined') {
                                 new QRCode(document.getElementById('qrcode'), {
                                     text: \`${contenidoQR}\`,
                                     width: 155, height: 155,

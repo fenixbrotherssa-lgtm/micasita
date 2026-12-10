@@ -254,7 +254,7 @@ if(document.getElementById('paciente_em_parentesco'))
                 this.imagenesActuales = res.imagenes.map(imgData => ({
                     tipo: imgData.tipo || 'Otro',
                     fecha: imgData.fecha,
-                    url: `${serverUrl}/uploads/clinico/${imgData.archivo}`,
+                    url: imgData.url_firmada ? `${serverUrl}${imgData.url_firmada}` : `${serverUrl}/uploads/clinico/${imgData.archivo}`,   // v4.9.0: galería privada
                     archivo: imgData.archivo
                 }));
 
@@ -565,6 +565,11 @@ Swal.fire({
 };
 
 window.imprimirDocumentoClinico = function(tipo, datos) {
+    // v4.9.0: una receta YA FIRMADA electrónicamente se entrega con su PDF firmado (sello + QR del firmante).
+    // Antes "Imprimir" sacaba esta hoja HTML con la línea de "Firma Médico" en blanco, sin rastro de la firma.
+    if (tipo === 'receta' && datos && datos.Estado_Firma === 'FIRMADA' && datos.ID_Receta && window.documentosUI && window.documentosUI.verPdf) {
+        return window.documentosUI.verPdf('RECETA', datos.ID_Receta, 'RX-' + String(datos.ID_Receta).padStart(6, '0'));
+    }
     // 1. CAPTURA DE SESIÓN (Como respaldo para datos de clínica)
     const sesionRaw = localStorage.getItem('usuario_sesion');
     const sesion = sesionRaw ? JSON.parse(sesionRaw) : {};
@@ -648,13 +653,13 @@ const contenidoQREscapado = contenidoQR
     .replace(/`/g, '\\`')
     .replace(/\$/g, '\\$');
 
+    // v4.9.0: QR generado aquí con la librería local (sin internet ni CDN) y enviado como imagen
+    const qrRecetaDataUrl = (tipo === 'receta' && window.ametraQR) ? window.ametraQR(contenidoQR, { tam: 180, oscuro: '#1e3a8a', nivel: 'M' }) : null;
     const ventana = window.open('', '_blank');
     ventana.document.write(`
         <html>
         <head>
             <title>${tipo.toUpperCase()} - ${pNombre}</title>
-            <!-- QR library: mismo origen que inventario.js -->
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
             <style>
                 @page { size: A5; margin: 10mm; }
                 body { font-family: 'Segoe UI', Tahoma, sans-serif; color: #1e293b; margin: 0; padding: 20px; font-size: 11px; line-height: 1.3; }
@@ -810,7 +815,7 @@ const contenidoQREscapado = contenidoQR
                 ${tipo === 'receta' ? `
                 <!-- QR DE VERIFICACIÓN DE RECETA -->
                 <div class="qr-receta-wrapper">
-                    <div id="qr-receta-box"></div>
+                    <div id="qr-receta-box">${qrRecetaDataUrl ? `<img src="${qrRecetaDataUrl}" style="width:90px;height:90px;">` : ''}</div>
                     <div class="qr-receta-label">Verificar Receta</div>
                 </div>
                 ` : '<div class="firma-box">Firma Paciente</div>'}
@@ -827,7 +832,7 @@ const contenidoQREscapado = contenidoQR
             // ==========================================
             (function generarQRReceta() {
                 const qrDiv = document.getElementById('qr-receta-box');
-                if (!qrDiv) return;
+                if (!qrDiv || qrDiv.querySelector('img')) return;   // v4.9.0: ya viene generado localmente
 
                 const contenido = \`${contenidoQREscapado}\`;
 
@@ -2512,7 +2517,7 @@ const svgOdontograma = `
         let htmlGaleria = '';
         if (imagenesArr.length > 0) {
             htmlGaleria = imagenesArr.map(img => {
-                const src = img.url || `${serverUrl}/uploads/clinico/${img.archivo}`;
+                const src = img.url || (img.url_firmada ? `${serverUrl}${img.url_firmada}` : `${serverUrl}/uploads/clinico/${img.archivo}`);   // v4.9.0: galería privada
                 return `<div style="text-align:center;">
                     <img src="${src}" style="width:100%;height:120px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;" onerror="this.parentNode.remove()">
                     <div style="font-size:7px;color:#94a3b8;margin-top:3px;">${img.tipo || 'Imagen clínica'}</div>

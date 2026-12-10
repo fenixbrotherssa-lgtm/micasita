@@ -81,6 +81,42 @@ const TRADUCCION_TECNICA_CARAS = {
 // MÓDULO DE LÓGICA PRINCIPAL
 // ==========================================
 window.odontogramaModule = {
+    // v4.9.0 (de AMETRA Advanced): visor RX/DICOM propio (js/visor-rx.js) encima de la arcada, a todo el ancho.
+    // La panorámica tiene la misma orientación que la arcada (derecha del paciente a la izquierda): se compara pieza por pieza.
+    // Abre los estudios subidos aquí (con mediciones guardadas) y también las RX/DICOM de la galería clínica.
+    montarRX: function(idPaciente) {
+        if (!window.ametraVisorRX) return;
+        const cab = document.querySelector('.odo-header');
+        const arcada = document.querySelector('.arcada-wrapper');
+        if (!cab || !arcada) return;
+        const botones = cab.querySelector('button') ? cab.querySelector('button').parentElement : cab;
+        let btn = document.getElementById('odo-btn-rx');
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.id = 'odo-btn-rx'; btn.className = 'btn-tool-odo'; btn.style.background = '#0f172a';
+            btn.title = 'Ver la panorámica, periapicales o DICOM del paciente sobre la arcada';
+            botones.insertBefore(btn, botones.firstChild);
+        }
+        let caja = document.getElementById('odo-rx');
+        if (!caja) { caja = document.createElement('div'); caja.id = 'odo-rx'; caja.style.margin = '0 0 24px'; arcada.parentElement.insertBefore(caja, arcada); }
+        const leer = () => { try { return localStorage.getItem('ametra_odo_rx') === '1'; } catch (_) { return false; } };
+        const pintar = () => {
+            const on = leer();
+            btn.innerHTML = on ? '<i class="fas fa-x-ray"></i> Ocultar RX' : '<i class="fas fa-x-ray"></i> RX / DICOM';
+            caja.style.display = on ? '' : 'none';
+            if (on && caja._paciente !== idPaciente) {
+                caja._paciente = idPaciente; caja.innerHTML = '';
+                window.ametraVisorRX.panel(caja, {
+                    idPaciente, area: 'ODONTOLOGIA', editable: true, alto: 460, region: 'Maxilar y mandíbula', modalidad: 'RX',
+                    // prioriza la radiografía más reciente (panorámica/periapical) sobre fotos
+                    preferir: s => s.Modalidad === 'RX' || s.Formato === 'dcm'
+                }).catch(e => { caja.innerHTML = `<div style="color:#b91c1c;font-size:13px">No se pudo abrir el visor de RX: ${e.message}</div>`; });
+            }
+        };
+        btn.onclick = () => { try { localStorage.setItem('ametra_odo_rx', leer() ? '0' : '1'); } catch (_) { } pintar(); };
+        pintar();
+    },
+
     init: async function(id_paciente) {
         if (!id_paciente) return;
         
@@ -105,6 +141,7 @@ window.odontogramaModule = {
             
             await this.renderizarOdontogramaSegunEdad(window.odontogramaState.tipoPaciente);
             this.pintarHallazgos(res.hallazgos);
+            this.montarRX(id_paciente);   // v4.9.0: panorámica / RX / DICOM sobre la arcada para comparar
 
             console.log("Despertando visor 3D para el paciente...");
             setTimeout(() => {

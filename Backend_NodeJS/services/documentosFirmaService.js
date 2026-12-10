@@ -100,7 +100,12 @@ function urlVerificacion(req, tipo, d) {
 }
 
 async function generarPdf(req, tipo, d, firma) {
-    const comunes = { rutaLogo: rutaLogo(d.Logo_Ruta), urlVerificacion: urlVerificacion(req, tipo, d), firma: firma ? { titular: firma.info.titular, emisor: firma.info.emisor } : null };
+    const comunes = { rutaLogo: rutaLogo(d.Logo_Ruta), urlVerificacion: urlVerificacion(req, tipo, d), firma: firma ? {
+        titular: firma.info.titular, emisor: firma.info.emisor, fecha: new Date(),
+        // v4.9.0: razón y lugar iguales a los de la firma PAdES (van en el QR del firmante)
+        razon: `${NOMBRE_DOC[tipo].charAt(0).toUpperCase() + NOMBRE_DOC[tipo].slice(1)} ${numero[tipo](d[TABLA[tipo].id])}`,
+        ubicacion: d.Ciudad_Clinica || 'Ecuador'
+    } : null };
     if (tipo === 'CERTIFICADO') {
         return generarCertificadoPdf({ ...d, ...comunes, numero: numero.CERTIFICADO(d.ID_Certificado) });
     }

@@ -1,4 +1,5 @@
 const { getConnection, sql } = require('../config/db');
+const { fechaSQL } = require('../services/fechaSQL');   // v4.9.0: 'AAAA-MM-DD' → fecha local (antes filtraba/guardaba un día menos)
 const fs = require('fs');
 const docs = require('../services/documentosFirmaService');
 
@@ -36,7 +37,7 @@ const guardarReceta = async (req, res) => {
             .input('clinica', sql.Int, id_clinica)
             .input('meds', sql.NVarChar, JSON.stringify(medicamentos || []))
             .input('ind', sql.NVarChar, indicaciones || '')
-            .input('cita', sql.Date, proxima_cita || null)
+            .input('cita', sql.Date, fechaSQL(proxima_cita || null))
             .input('cie_cod', sql.NVarChar, cie_cod || null)
             .input('cie_txt', sql.NVarChar, cie_texto || null)
             .input('plan', sql.Int, idPlan)

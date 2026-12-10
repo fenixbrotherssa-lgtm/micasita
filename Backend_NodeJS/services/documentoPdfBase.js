@@ -6,6 +6,7 @@
 const fs = require('fs');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
+const { qrSello, dibujarSello } = require('./selloFirma');
 const { fechaLarga, fechaCorta, edad, nombrePropio, limpio } = require('./certificadoPdfService');
 
 const AZUL = '#1e3a8a';
@@ -105,12 +106,7 @@ function crearDocumentoA5(o) {
             doc.font('Helvetica').fontSize(5).fillColor(GRIS_CLARO).text('Escanee el código para comprobar su autenticidad.', IZQ - 4, doc.y + 1, { width: 74, align: 'center' });
 
             const xFirma = IZQ + 86, wFirma = DER - xFirma;
-            if (f.firma) {
-                doc.roundedRect(xFirma + 10, yPie + 4, wFirma - 20, 40, 5).lineWidth(0.7).strokeColor('#16a34a').stroke();
-                doc.fillColor('#15803d').font('Helvetica-Bold').fontSize(6.3).text('FIRMADO ELECTRÓNICAMENTE POR:', xFirma + 16, yPie + 9, { width: wFirma - 32, align: 'center' });
-                doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(7.5).text(limpio(f.firma.titular).toUpperCase(), xFirma + 16, doc.y + 1.5, { width: wFirma - 32, align: 'center' });
-                doc.fillColor(GRIS).font('Helvetica').fontSize(5.5).text(`${f.firma.emisor ? 'Certificado: ' + f.firma.emisor + ' · ' : ''}Validar en FirmaEC (firmaec.gob.ec)`, xFirma + 16, doc.y + 1.5, { width: wFirma - 32, align: 'center' });
-            }
+            if (f.firma) dibujarSello(doc, f.firma, await qrSello(f.firma), { x: xFirma, y: yPie + 3, w: wFirma, qr: 46, escala: 0.75 });   // v4.9.0: QR del firmante
             const yLinea = yPie + 58;
             doc.moveTo(xFirma + 30, yLinea).lineTo(DER - 30, yLinea).lineWidth(0.7).strokeColor('#334155').stroke();
             doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(8).text(`Dr(a). ${nombrePropio(f.nombreMedico)}`, xFirma, yLinea + 4, { width: wFirma, align: 'center' });
