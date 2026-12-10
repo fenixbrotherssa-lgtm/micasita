@@ -105,6 +105,9 @@ jobs:
           # Código ofuscado
           cp -r Backend_NodeJS/dist/* pkg-root/Library/AmetraOS/backend/
 
+          # v4.9.1: app móvil PWA (la sirve el servidor en /app; Android e iPhone sin tiendas)
+          cp -r Backend_NodeJS/public pkg-root/Library/AmetraOS/backend/
+
           # Dependencias de producción (compiladas para Mac en este runner)
           cp -r Backend_NodeJS/node_modules pkg-root/Library/AmetraOS/backend/
 

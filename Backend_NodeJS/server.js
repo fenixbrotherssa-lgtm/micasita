@@ -216,6 +216,21 @@ app.use('/api/gastos', verificarToken, require('./routes/gastosRoutes'));
 app.use('/api/presupuestos', verificarToken, require('./routes/presupuestos'));
 app.use('/api/tratamientos', verificarToken, require('./routes/routestratamientoRoutes'));
 app.use('/api/imagenes', verificarToken, require('./routes/imagenesRoutes'));   // v4.9.0: RX/DICOM privados (visor del odontograma)
+// v4.9.1: app móvil PWA (Android, iPhone, tablet y PC, sin tiendas), traída de AMETRA Advanced. Se compila
+// desde ametra-mobile con `npm run build:pwa` hacia public/app. index.html, sw.js y el manifiesto nunca se
+// guardan en caché del navegador (cada actualización del servidor llega sola a los celulares); los assets llevan hash.
+app.use('/app', express.static(path.join(baseDir, 'public', 'app'), {
+    setHeaders: (res, ruta) => {
+        const nombre = path.basename(ruta);
+        if (nombre === 'sw.js' || nombre === 'index.html' || nombre.endsWith('.webmanifest')) {
+            res.setHeader('Cache-Control', 'no-cache');
+            if (nombre === 'sw.js') res.setHeader('Service-Worker-Allowed', '/app/');
+            if (nombre.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        } else if (/\/assets\//.test(ruta.split(path.sep).join('/'))) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+    }
+}));
 app.use('/api/inventario', verificarToken, require('./routes/inventarioRoutes'));
 app.use('/api/citas', verificarToken, require('./routes/citasRoutes'));
 app.use('/api/kpi', verificarToken, require('./routes/kpiRoutes'));

@@ -649,6 +649,34 @@ async function ensureSchemaExtendida(pool) {
     });
 
     // v4.9.0 — los planes ya no se borran: se ANULAN con motivo (quién, cuándo y por qué)
+    // v4.9.1: app móvil PWA (/app) — notificaciones Web Push (sin Firebase). Las claves VAPID se generan
+    // en el PRIMER uso y viven en la base de cada instalación (en el SaaS, en la base de cada clínica).
+    await paso('v4.9.1 Web Push (PWA)', async () => {
+        if (!(await existeTabla(pool, 'Push_Web_Config'))) {
+            await pool.request().query(`CREATE TABLE Push_Web_Config (
+                Clave VARCHAR(40) NOT NULL PRIMARY KEY, Valor NVARCHAR(400) NOT NULL, Fecha DATETIME NOT NULL DEFAULT GETDATE())`);
+            console.log('✅ [Schema]: Tabla Push_Web_Config creada.');
+        }
+        if (!(await existeTabla(pool, 'Push_Web_Suscripciones'))) {
+            await pool.request().query(`CREATE TABLE Push_Web_Suscripciones (
+                ID_Suscripcion INT IDENTITY(1,1) PRIMARY KEY,
+                ID_Usuario INT NOT NULL,
+                Endpoint NVARCHAR(1000) NOT NULL,
+                Endpoint_Hash CHAR(64) NOT NULL,
+                P256dh VARCHAR(200) NOT NULL,
+                Auth VARCHAR(100) NOT NULL,
+                Plataforma VARCHAR(30) NULL,
+                User_Agent NVARCHAR(300) NULL,
+                Activo BIT NOT NULL DEFAULT 1,
+                Fecha_Registro DATETIME NOT NULL DEFAULT GETDATE(),
+                Ultimo_Envio DATETIME NULL,
+                Ultimo_Error NVARCHAR(300) NULL)`);
+            await pool.request().query('CREATE UNIQUE INDEX UX_PushWeb_Endpoint ON Push_Web_Suscripciones(Endpoint_Hash)');
+            await pool.request().query('CREATE INDEX IX_PushWeb_Usuario ON Push_Web_Suscripciones(ID_Usuario, Activo)');
+            console.log('✅ [Schema]: Tabla Push_Web_Suscripciones creada.');
+        }
+    });
+
     await paso('v4.9.0 tratamientos: anulación con motivo', async () => {
         await agregarColumnas('Tratamientos_Plan', [
             ['Motivo_Anulacion', 'NVARCHAR(300) NULL'],

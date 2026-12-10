@@ -1,0 +1,20 @@
+{
+  "name": "AMETRA OS",
+  "short_name": "AMETRA",
+  "description": "AMETRA OS: agenda, pacientes, odontograma, planes de tratamiento, caja y firma de documentos desde el celular.",
+  "id": "/app/",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "es",
+  "dir": "ltr",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "categories": ["medical", "health", "business"],
+  "icons": [
+    { "src": "icons/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
