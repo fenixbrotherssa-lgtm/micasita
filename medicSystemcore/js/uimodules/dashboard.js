@@ -34,7 +34,7 @@ window.dashboardModule = {
             let e = res?.data;
             // Si todavía no hay nada descargado, el servidor busca la actualización ya
             // (una vez por sesión) en vez de esperar su ciclo de 6 horas.
-            if (e && !e.preparada && !sessionStorage.getItem('ametra_busco_actualizacion')) {
+            if (e && !sessionStorage.getItem('ametra_busco_actualizacion')) {   // v4.11.1: también si ya había otra preparada (puede haber una más nueva)
                 sessionStorage.setItem('ametra_busco_actualizacion', '1');
                 const b = await window.api.post('/sistema/buscar-actualizacion', {}).catch(() => null);
                 if (b && b.data) e = b.data;

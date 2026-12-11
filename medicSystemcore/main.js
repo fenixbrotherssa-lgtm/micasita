@@ -152,6 +152,94 @@ function createWindow() {
     }
 }
 
+// ==========================================================
+// v4.11.0 EQUIPOS DE IMAGEN (sensores RX, panorámicos, escáneres): "carpeta de intercambio".
+// El software del equipo guarda cada imagen en una carpeta de esta PC; aquí se vigila esa carpeta y se avisa
+// a la app de cada archivo NUEVO (los que ya estaban al empezar no). La app decide a qué paciente va.
+// Solo se leen archivos de imagen (JPG/PNG/WEBP/DICOM) dentro de las carpetas configuradas; nunca se borran ni mueven.
+// ==========================================================
+function configurarEquiposImagen() {
+    const { dialog } = require('electron');
+    const EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.dcm', '.dicom']);
+    const MAX = 60 * 1024 * 1024;
+    let vigilancias = [];           // { id, ruta, watcher }
+    const pendientes = new Map();   // ruta → temporizador de "archivo terminado de escribir"
+    const entregados = new Set();   // rutas ya avisadas (se pueden leer)
+
+    const esImagen = (nombre) => EXT.has(path.extname(nombre).toLowerCase());
+    const dentroDe = (ruta) => {
+        const r = path.resolve(ruta);
+        return vigilancias.some(v => { const rel = path.relative(v.ruta, r); return rel && !rel.startsWith('..') && !path.isAbsolute(rel); });
+    };
+    const avisar = (canal, datos) => BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send(canal, datos); } catch (_) {} });
+
+    // espera a que el equipo termine de escribir (mismo tamaño en dos lecturas seguidas)
+    function esperarEstable(v, ruta, nombre, previo, intentos) {
+        clearTimeout(pendientes.get(ruta));
+        pendientes.set(ruta, setTimeout(() => {
+            let st; try { st = fs.statSync(ruta); } catch (_) { pendientes.delete(ruta); return; }
+            if (!st.isFile()) { pendientes.delete(ruta); return; }
+            if ((st.size === 0 || st.size !== previo) && intentos < 40) return esperarEstable(v, ruta, nombre, st.size, intentos + 1);
+            pendientes.delete(ruta);
+            if (st.size === 0 || st.size > MAX || entregados.has(ruta)) return;
+            entregados.add(ruta);
+            avisar('equipos-archivo', { id: v.id, ruta, nombre, bytes: st.size, fecha: st.mtimeMs });
+        }, 800));
+    }
+
+    function detener() { vigilancias.forEach(v => { try { v.watcher.close(); } catch (_) {} }); vigilancias = []; }
+
+    ipcMain.handle('equipos-elegir-carpeta', async (event) => {
+        const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: 'Carpeta donde el equipo guarda las imágenes', properties: ['openDirectory'] });
+        return r.canceled ? null : r.filePaths[0];
+    });
+
+    // lista = [{ id, ruta }] → reemplaza las vigilancias actuales; devuelve el estado de cada carpeta
+    ipcMain.handle('equipos-vigilar', (event, lista) => {
+        detener();
+        return (Array.isArray(lista) ? lista : []).map(c => {
+            const ruta = path.resolve(String(c.ruta || ''));
+            try {
+                if (!c.ruta || !fs.statSync(ruta).isDirectory()) return { id: c.id, ok: false, error: 'La carpeta no existe' };
+                const v = { id: c.id, ruta };
+                v.watcher = fs.watch(ruta, (tipo, nombre) => {
+                    if (!nombre || !esImagen(nombre)) return;
+                    const completa = path.join(ruta, nombre);
+                    if (entregados.has(completa)) return;
+                    esperarEstable(v, completa, nombre, -1, 0);
+                });
+                v.watcher.on('error', () => {});
+                vigilancias.push(v);
+                return { id: c.id, ok: true };
+            } catch (e) { return { id: c.id, ok: false, error: e.code === 'ENOENT' ? 'La carpeta no existe' : e.message }; }
+        });
+    });
+
+    // últimas imágenes de una carpeta configurada (para traer a mano lo que llegó antes de abrir la app)
+    ipcMain.handle('equipos-recientes', (event, ruta, cuantos) => {
+        const dir = path.resolve(String(ruta || ''));
+        if (!vigilancias.some(v => v.ruta === dir)) return [];
+        try {
+            return fs.readdirSync(dir).filter(esImagen).map(n => {
+                const completa = path.join(dir, n); const st = fs.statSync(completa);
+                return st.isFile() && st.size > 0 && st.size <= MAX ? { ruta: completa, nombre: n, bytes: st.size, fecha: st.mtimeMs } : null;
+            }).filter(Boolean).sort((a, b) => b.fecha - a.fecha).slice(0, Math.min(50, cuantos || 20))
+              .map(x => { entregados.add(x.ruta); return x; });
+        } catch (_) { return []; }
+    });
+
+    // contenido de un archivo: solo imágenes dentro de una carpeta vigilada y ya avisadas/listadas
+    ipcMain.handle('equipos-leer', (event, ruta) => {
+        const r = path.resolve(String(ruta || ''));
+        if (!entregados.has(r) || !dentroDe(r) || !esImagen(r)) throw new Error('Archivo no permitido');
+        const st = fs.statSync(r);
+        if (st.size > MAX) throw new Error('El archivo pasa de 60 MB');
+        return fs.readFileSync(r);
+    });
+
+    app.on('before-quit', detener);
+}
+
 // ✅ Todos los manejadores IPC agrupados aquí
 app.whenReady().then(() => {
     
@@ -204,6 +292,8 @@ app.whenReady().then(() => {
         console.log('🌐 Abriendo URL externa:', url);
         shell.openExternal(url);
     });
+
+    configurarEquiposImagen();
 
     // NUEVO: Escucha el evento emitido desde citas.js (Kanban)
     ipcMain.on('llamar-paciente', (event, data) => {

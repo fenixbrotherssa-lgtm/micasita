@@ -65,7 +65,7 @@ router.get('/paciente/:id', async (req, res) => {
         const r = await pool.request().input('p', sql.Int, parseInt(req.params.id, 10)).query(`
             SELECT I.ID_Imagen, I.ID_Paciente, I.Area, I.Modalidad, I.Region, I.Lado, I.Proyeccion, I.Zona,
                    CONVERT(VARCHAR(10), I.Fecha_Estudio, 23) AS Fecha_Estudio, I.Descripcion, I.Nombre_Original, I.Formato, I.Bytes, I.Huella,
-                   I.Anotaciones_JSON, I.Fecha_Registro, CONCAT(U.Nombres, ' ', U.Apellidos) AS Registrado_Por
+                   I.Anotaciones_JSON, I.Mapa_JSON, I.Fecha_Registro, CONCAT(U.Nombres, ' ', U.Apellidos) AS Registrado_Por
             FROM Imagenes_Clinicas I LEFT JOIN Usuarios U ON U.ID_Usuario = I.ID_Usuario
             WHERE I.ID_Paciente = @p AND I.Activo = 1
             ORDER BY ISNULL(I.Fecha_Estudio, CAST(I.Fecha_Registro AS DATE)) DESC, I.ID_Imagen DESC`);
@@ -146,6 +146,22 @@ router.put('/:id', async (req, res) => {
             .input('a', sql.NVarChar(sql.MAX), anot !== null ? anot : img.Anotaciones_JSON)
             .query(`UPDATE Imagenes_Clinicas SET Region=@reg, Lado=@l, Proyeccion=@pr, Zona=@z, Fecha_Estudio=CASE WHEN @fset = 1 THEN TRY_CAST(@f AS DATE) ELSE Fecha_Estudio END, Descripcion=@d, Anotaciones_JSON=@a WHERE ID_Imagen=@i`);
         res.json({ status: 'Success', message: 'Estudio actualizado.' });
+    } catch (e) { res.status(500).json({ status: 'Error', message: e.message }); }
+});
+
+// v4.10.0: Mapa RX — posición de cada pieza (FDI) sobre la panorámica, para mapear hallazgos al odontograma
+router.put('/:id/mapa', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const img = await cargar(id);
+        if (!img) return res.status(404).json({ status: 'Error', message: 'Estudio no encontrado.' });
+        const m = (req.body || {}).mapa;
+        const json = m ? JSON.stringify(m) : null;
+        if (json && json.length > 100000) return res.status(400).json({ status: 'Error', message: 'Mapa demasiado grande.' });
+        const pool = await getConnection();
+        await pool.request().input('i', sql.Int, id).input('m', sql.NVarChar(sql.MAX), json)
+            .query('UPDATE Imagenes_Clinicas SET Mapa_JSON = @m WHERE ID_Imagen = @i');
+        res.json({ status: 'Success', message: 'Mapa guardado.' });
     } catch (e) { res.status(500).json({ status: 'Error', message: e.message }); }
 });
 

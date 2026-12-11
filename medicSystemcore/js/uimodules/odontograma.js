@@ -108,6 +108,8 @@ window.odontogramaModule = {
                 caja._paciente = idPaciente; caja.innerHTML = '';
                 window.ametraVisorRX.panel(caja, {
                     idPaciente, area: 'ODONTOLOGIA', editable: true, alto: 460, region: 'Maxilar y mandíbula', modalidad: 'RX',
+                    // v4.10.0: Mapa RX — rejilla de piezas sobre la panorámica y marcado de hallazgos (js/mapa-rx.js)
+                    capa: window.ametraMapaRX ? window.ametraMapaRX.capa(idPaciente) : undefined,
                     // prioriza la radiografía más reciente (panorámica/periapical) sobre fotos
                     preferir: s => s.Modalidad === 'RX' || s.Formato === 'dcm'
                 }).catch(e => { caja.innerHTML = `<div style="color:#b91c1c;font-size:13px">No se pudo abrir el visor de RX: ${e.message}</div>`; });
@@ -1073,7 +1075,8 @@ window.initVisor3D = function () {
     // PINTAR HALLAZGOS
     // =========================================================
     function pintarHallazgos3D(model) {
-        const data = window.odontogramaState?.data || {};
+        // v4.10.0: data3D (si existe) es una vista temporal — p. ej. la simulación "después del tratamiento" del modo paciente
+        const data = window.odontogramaState?.data3D || window.odontogramaState?.data || {};
 
         model.traverse(mesh => {
             if (!mesh.isMesh) return;
@@ -1140,6 +1143,37 @@ window.initVisor3D = function () {
                 );
             }
         });
+        sincronizarCapasInternas(model);
+    }
+
+    // =========================================================
+    // v4.11.0 MODELO AMETRA: capas internas (dentina y pulpa con sus conductos, mallas int_NN_DEN / int_NN_PUL).
+    // No son piezas para el odontograma: quedan ocultas en la vista normal y se ven solo en la Vista RX,
+    // nunca en piezas ausentes ni con implante (su raíz natural está oculta).
+    // =========================================================
+    function prepararCapaInterna(obj) {
+        const m = (obj.name || '').match(/^int_([1-8][1-8])_(DEN|PUL)/);
+        if (!m) return false;
+        obj.userData.capaInterna = { num: m[1], tipo: m[2] };
+        obj.material = new THREE.MeshStandardMaterial(m[2] === 'PUL'
+            ? { color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.45, roughness: 0.5 }
+            : { color: 0xf5deb3, roughness: 0.8, transparent: true, opacity: 0.28, depthWrite: false });
+        obj.visible = false;
+        obj.renderOrder = m[2] === 'PUL' ? 2 : 1;
+        return true;
+    }
+
+    function sincronizarCapasInternas(model) {
+        if (!model) return;
+        const raizVisible = {};
+        model.traverse(o => {
+            if (o.isMesh && obtenerCaraMesh(o) === 'R') { const n = obtenerNumeroDiente(o); if (n) raizVisible[n] = o.visible; }
+        });
+        model.traverse(o => {
+            const c = o.userData && o.userData.capaInterna;
+            if (!c) return;
+            o.visible = modoRX && !DIENTES_OCULTOS.has(c.num) && raizVisible[c.num] !== false;
+        });
     }
 
     // =========================================================
@@ -1194,7 +1228,7 @@ window.initVisor3D = function () {
         aditamentos.forEach(o => { scene.remove(o); o.geometry?.dispose(); });
         aditamentos.length = 0;
 
-        const data = window.odontogramaState?.data || {};
+        const data = window.odontogramaState?.data3D || window.odontogramaState?.data || {};
         model.updateMatrixWorld(true);
 
         // Mallas por pieza
@@ -1271,6 +1305,7 @@ window.initVisor3D = function () {
                 aditamentos.push(perno);
             }
         });
+        sincronizarCapasInternas(model);
     }
 
     // =========================================================
@@ -1284,6 +1319,7 @@ window.initVisor3D = function () {
         modoRX = activo;
         model.traverse(m => {
             if (!m.isMesh || !m.material) return;
+            if (m.userData.capaInterna) return;   // v4.11.0: dentina/pulpa tienen su propio material
             const esDiente = !!obtenerNumeroDiente(m);
             const esRaiz = esDiente && obtenerCaraMesh(m) === 'R';
             if (activo) {
@@ -1300,6 +1336,7 @@ window.initVisor3D = function () {
             // El highlight guarda su propio "original": se reinicia para que no reponga el modo anterior.
             delete m.userData.originalMaterial;
         });
+        sincronizarCapasInternas(model);
         highlighted = null;
         const btn = document.getElementById('btn-rx-3d');
         if (btn) {
@@ -1405,6 +1442,8 @@ renderer.domElement.addEventListener('click', (event) => {
         ) {
             // 1. Abrimos la tarjeta lateral
             window.mostrarCardDiente(diente);
+            // v4.10.0: la radiografía (Mapa RX) se acerca a la misma pieza
+            if (window.ametraMapaRX) window.ametraMapaRX.enfocarPieza(diente);
 
             // 2. Feedback de cara técnica (si no hay patologías registradas)
             setTimeout(() => {
@@ -1439,12 +1478,36 @@ renderer.domElement.addEventListener('click', (event) => {
 const apiBaseRaw = window.api && window.api.baseURL ? window.api.baseURL : "http://localhost:8000/api";
 const serverRoot = apiBaseRaw.replace('/api', '').replace(/\/$/, '');
 
-console.log("🎯 [Visor 3D]: Intentando cargar modelo desde:", `${serverRoot}/assets/models/dentadura3d/scene.gltf`);
+// v4.11.0: primero el modelo AMETRA propio (piezas en alta resolución, dentina/pulpa, mandíbula articulada);
+// si no está en el servidor o falla, el clásico de siempre. localStorage.ametra_modelo3d = 'clasico' fuerza el clásico.
+const MODELO_AMETRA = `${serverRoot}/assets/models/ametra3d/ametra_dental.gltf`;
+const MODELO_CLASICO = `${serverRoot}/assets/models/dentadura3d/scene.gltf`;
+const usarModeloAmetra = localStorage.getItem('ametra_modelo3d') !== 'clasico';
+console.log("🎯 [Visor 3D]: Intentando cargar modelo desde:", usarModeloAmetra ? MODELO_AMETRA : MODELO_CLASICO);
 
-loader.load(
-    `${serverRoot}/assets/models/dentadura3d/scene.gltf`,
-    (gltf) => {
+const alCargarModelo = (gltf) => {
         mainModel = gltf.scene;
+        const pivoteMandibula = mainModel.getObjectByName('mandibula_pivote');
+        const esModeloAmetra = !!pivoteMandibula;
+        // v4.11.0 tono de las piezas: el color anatómico por vértice (marfil en cervical, más claro y translúcido
+        // en incisal) viene escrito como sRGB pero el glTF lo declara lineal → se veía blanco y plano. Se convierte
+        // una sola vez por geometría y se baja un poco la base para que la luz no lo sature.
+        const coloresConvertidos = new Set();
+        const tonoEsmalte = (obj) => {
+            const a = obj.geometry && obj.geometry.attributes.color;
+            if (!a || !obj.material.vertexColors) return;
+            if (!coloresConvertidos.has(a)) {
+                coloresConvertidos.add(a);
+                const c = new THREE.Color();
+                for (let i = 0; i < a.count; i++) {
+                    c.setRGB(a.getX(i), a.getY(i), a.getZ(i)).convertSRGBToLinear();
+                    a.setXYZ(i, c.r, c.g, c.b);
+                }
+                a.needsUpdate = true;
+            }
+            obj.material.color.setScalar(0.86);
+            obj.material.roughness = 0.42;
+        };
 
         mainModel.traverse(obj => {
             if (!obj.isMesh) return;
@@ -1453,6 +1516,11 @@ loader.load(
             obj.material.metalness = 0;
             obj.material.roughness = 1;
             obj.material.emissive = new THREE.Color(0x000000);
+            if (!prepararCapaInterna(obj) && esModeloAmetra && obtenerNumeroDiente(obj)) {
+                obj.material.roughness = 0.55;   // esmalte con algo de brillo
+                tonoEsmalte(obj);
+            }
+            obj.userData.matBase = obj.material.clone();   // v4.10.0: para repintar sin recargar el modelo
         });
 
         pintarHallazgos3D(mainModel);
@@ -1481,15 +1549,96 @@ loader.load(
             crearBotonRX(mainModel, aditamentos.length > 0);
             // Acceso al visor para depuración/pruebas (cámara, controles, modelo, modo RX).
             window.visor3D = { scene, camera, controls, model: mainModel, rx: (on) => aplicarModoRX(mainModel, on) };
+            // v4.10.0 Mapa RX: ilumina la pieza completa (sus 6 mallas) cuando se pasa por ella en la radiografía;
+            // con enfocar=true además lleva la cámara a la pieza. resaltar(null) apaga el brillo.
+            let mrxPrevias = [];
+            window.visor3D.resaltar = (num, enfocar) => {
+                mrxPrevias.forEach(o => { if (o.m.material && o.m.material.emissive) { o.m.material.emissive.setHex(o.hex); o.m.material.emissiveIntensity = o.int; } });
+                mrxPrevias = [];
+                if (!num) return false;
+                const mallas = [];
+                mainModel.traverse(o => { if (o.isMesh && o.visible && obtenerNumeroDiente(o) === String(num)) mallas.push(o); });
+                mallas.forEach(m => {
+                    if (!m.material || !m.material.emissive) return;
+                    mrxPrevias.push({ m, hex: m.material.emissive.getHex(), int: m.material.emissiveIntensity });
+                    m.material.emissive.setHex(0x22d3ee); m.material.emissiveIntensity = 0.55;
+                });
+                if (enfocar && mallas.length) enfocarDiente(mallas[0]);
+                return mallas.length > 0;
+            };
+            // v4.10.0: repinta los hallazgos sin volver a descargar el modelo (después de marcar desde la RX y para
+            // la simulación del modo paciente). Restaura el material base de cada malla y vuelve a aplicar todo.
+            window.visor3D.repintar = () => {
+                const conRX = modoRX;
+                if (conRX) aplicarModoRX(mainModel, false);
+                mrxPrevias = [];
+                mainModel.traverse(o => {
+                    if (!o.isMesh) return;
+                    if (o.userData.matBase) o.material = o.userData.matBase.clone();
+                    o.visible = true;
+                    delete o.userData.originalMaterial;
+                });
+                DIENTES_OCULTOS.clear();
+                highlighted = null;
+                pintarHallazgos3D(mainModel);
+                agregarAditamentos3D(mainModel);
+                if (conRX) aplicarModoRX(mainModel, true);
+            };
+            window.visor3D.redimensionar = () => {
+                const w = container.clientWidth, h = container.clientHeight;
+                if (!w || !h) return;
+                camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+            };
+            window.visor3D.modoRX = () => modoRX;
+            window.visor3D.contenedor = container;
+            document.dispatchEvent(new CustomEvent('visor3d-listo'));
 
             controls.target.set(0, 0, 0);
             controls.update();
 
+            if (esModeloAmetra) crearControlMandibula(pivoteMandibula);
+
             document
                 .getElementById('loading-visor')
                 ?.remove();
-        }
-    );
+        };
+
+// v4.11.1: la app se actualiza enseguida pero el servidor de la clínica recién a las 23:30 → si el servidor todavía
+// no tiene el modelo AMETRA, se usa la copia que viene dentro de la app; recién si eso falla, el clásico.
+const MODELO_AMETRA_LOCAL = 'assets/models/ametra3d/ametra_dental.gltf';
+const cadenaModelos = usarModeloAmetra ? [MODELO_AMETRA, MODELO_AMETRA_LOCAL, MODELO_CLASICO] : [MODELO_CLASICO];
+const cargarModelo = (i) => loader.load(cadenaModelos[i], alCargarModelo, undefined, (err) => {
+    if (i + 1 >= cadenaModelos.length) { console.error('[Visor 3D] no se pudo cargar el modelo', err); return; }
+    console.warn('[Visor 3D] no disponible:', cadenaModelos[i], '→ se intenta', cadenaModelos[i + 1], err);
+    cargarModelo(i + 1);
+});
+cargarModelo(0);
+
+    // v4.11.0: abrir/cerrar la boca (modelo AMETRA). 0 = abierta como siempre; 100 = en oclusión (como en la panorámica).
+    function crearControlMandibula(pivote) {
+        const cierre = Number(pivote.userData && pivote.userData.cierre_rad);
+        if (!isFinite(cierre) || !cierre) return;
+        container.querySelector('#ctl-mandibula')?.remove();
+        const caja = document.createElement('label');
+        caja.id = 'ctl-mandibula';
+        caja.title = 'Abrir o cerrar la boca del modelo';
+        caja.style.cssText = 'position:absolute; bottom:14px; left:14px; z-index:5; display:flex; align-items:center; gap:8px; border:1px solid #22d3ee; border-radius:10px; padding:6px 12px; font:800 12px Inter,sans-serif; background:rgba(15,23,42,0.85); color:#e2e8f0; cursor:pointer;';
+        caja.innerHTML = '<i class="fas fa-teeth-open"></i> Abierta <input type="range" min="0" max="100" value="0" style="width:110px; accent-color:#22d3ee;"> Cerrada';
+        const rango = caja.querySelector('input');
+        // giro sobre la ATM + deslizamiento (cierre_mov, coordenadas del modelo) hasta el contacto de todas las piezas
+        const base = pivote.position.clone();
+        const mov = Array.isArray(pivote.userData.cierre_mov) ? new THREE.Vector3().fromArray(pivote.userData.cierre_mov) : new THREE.Vector3();
+        rango.addEventListener('input', () => {
+            const t = Number(rango.value) / 100;
+            pivote.rotation.x = cierre * t;
+            pivote.position.copy(base).addScaledVector(mov, t);
+            mainModel.updateMatrixWorld(true);
+            agregarAditamentos3D(mainModel);   // conductos, pernos e implantes siguen a su pieza
+            document.dispatchEvent(new CustomEvent('visor3d-mandibula', { detail: { cierre: Number(rango.value) / 100 } }));
+        });
+        container.appendChild(caja);
+        window.visor3D.mandibula = (t) => { rango.value = Math.round(Math.max(0, Math.min(1, t)) * 100); rango.dispatchEvent(new Event('input')); };
+    }
 
     // =========================================================
     // LOOP

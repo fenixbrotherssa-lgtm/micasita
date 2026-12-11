@@ -651,6 +651,15 @@ async function ensureSchemaExtendida(pool) {
     // v4.9.0 — los planes ya no se borran: se ANULAN con motivo (quién, cuándo y por qué)
     // v4.9.1: app móvil PWA (/app) — notificaciones Web Push (sin Firebase). Las claves VAPID se generan
     // en el PRIMER uso y viven en la base de cada instalación (en el SaaS, en la base de cada clínica).
+    // v4.10.0: Mapa RX del odontograma — calibración de las piezas sobre la panorámica (aparte de las mediciones).
+    await paso('v4.10.0 Mapa RX', async () => {
+        const c = await pool.request().query("SELECT COL_LENGTH('Imagenes_Clinicas','Mapa_JSON') AS L");
+        if (c.recordset[0].L == null && (await existeTabla(pool, 'Imagenes_Clinicas'))) {
+            await pool.request().query('ALTER TABLE Imagenes_Clinicas ADD Mapa_JSON NVARCHAR(MAX) NULL');
+            console.log('✅ [Schema]: Columna Imagenes_Clinicas.Mapa_JSON creada.');
+        }
+    });
+
     await paso('v4.9.1 Web Push (PWA)', async () => {
         if (!(await existeTabla(pool, 'Push_Web_Config'))) {
             await pool.request().query(`CREATE TABLE Push_Web_Config (

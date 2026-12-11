@@ -46,3 +46,12 @@ contextBridge.exposeInMainWorld('_electronMapa', {
 contextBridge.exposeInMainWorld('_electronSalaEspera', {
     llamarPaciente: (datos) => ipcRenderer.send('llamar-paciente', datos)
 });
+
+// v4.11.0 Equipos de imagen: carpeta de intercambio de sensores RX / panorámicos / escáneres (ver main.js)
+contextBridge.exposeInMainWorld('_electronEquipos', {
+    elegirCarpeta: () => ipcRenderer.invoke('equipos-elegir-carpeta'),
+    vigilar: (lista) => ipcRenderer.invoke('equipos-vigilar', lista),
+    recientes: (ruta, cuantos) => ipcRenderer.invoke('equipos-recientes', ruta, cuantos),
+    leer: (ruta) => ipcRenderer.invoke('equipos-leer', ruta),
+    alLlegar: (fn) => { ipcRenderer.removeAllListeners('equipos-archivo'); ipcRenderer.on('equipos-archivo', (e, datos) => fn(datos)); }
+});

@@ -177,6 +177,9 @@
                 <div class="vrx-vacio"><i class="fas fa-x-ray"></i><div>Sin estudios de imagen.<br>${op.editable ? 'Suba una radiografía (JPG, PNG o DICOM) con el botón <b>Subir estudio</b>.' : ''}</div></div>
             </div>`;
         cont.appendChild(raiz);
+        // v4.10.0: "capa" opcional (p. ej. el Mapa RX del odontograma): una herramienta más en la barra que recibe
+        // los clics/movimientos en coordenadas de la imagen y dibuja encima. Sin op.capa el visor queda igual que antes.
+        if (op.capa) raiz.querySelector('[data-g=herr]').insertAdjacentHTML('afterbegin', `<button data-h="capa" title="${esc(op.capa.titulo || 'Capa')}">${op.capa.icono || '<i class="fas fa-layer-group"></i>'}</button>`);
         const lienzo = raiz.querySelector('.vrx-lienzo'), cv = lienzo.querySelector('canvas'), ctx = cv.getContext('2d');
         const info = raiz.querySelector('.vrx-info'), info2 = raiz.querySelector('.vrx-info2'), vacio = raiz.querySelector('.vrx-vacio');
 
@@ -221,7 +224,18 @@
                     <span style="color:#94A3B8">${esc(s.Fecha_Estudio || String(s.Fecha_Registro || '').slice(0, 10))}${s.Formato === 'dcm' ? ' · DICOM' : ''}${s.legado ? ' · galería' : ''}</span></button>`).join('');
             tira.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { const s = estudios.find(x => String(x.ID_Imagen) === b.dataset.id); if (s) abrir(s); });
             const sb = tira.querySelector('.subir'); if (sb) sb.onclick = subir;
+            // v4.11.0: cámara intraoral y equipos conectados (js/equipos-imagen.js), justo después de "Subir estudio"
+            if (op.editable && op.idPaciente && window.ametraEquipos) {
+                const extra = document.createElement('div'); extra.style.display = 'contents';
+                if (sb) sb.after(extra); else tira.prepend(extra);
+                window.ametraEquipos.botonesTira(extra, ctxEquipos());
+            }
         }
+        const ctxEquipos = () => ({
+            idPaciente: op.idPaciente, elemento: raiz, recargar: (id) => cargarLista(id),
+            nombre: op.nombrePaciente || ((document.getElementById('paciente_nombre_odo') || {}).textContent || '').replace(/^\s*Paciente:\s*/i, '').trim()
+        });
+        if (op.editable && window.ametraEquipos) window.ametraEquipos.registrar(ctxEquipos(), pintarTira);
 
         async function bajar(s) {
             if (cacheArchivos.has(s.ID_Imagen)) return cacheArchivos.get(s.ID_Imagen);
@@ -258,6 +272,7 @@
                     ww: an.vista && an.vista.ww != null ? an.vista.ww : (F.info && F.info.ww != null && F.val ? F.info.ww : (F.val ? Math.max(1, F.max - F.min) : 256)) };
                 vacio.style.display = 'none';
                 ventanear(); ajustar();
+                if (op.capa && op.capa.alAbrir) op.capa.alAbrir(s, capaApi);
             } catch (e) {
                 F = null; vacio.style.display = 'flex'; vacio.innerHTML = `<i class="fas fa-triangle-exclamation" style="color:#F59E0B"></i><div>${esc(e.message)}</div>`; dibujar();
             }
@@ -332,6 +347,7 @@
             };
             medidas.forEach(m => pintarM(m));
             if (enCurso) pintarM(enCurso, enCurso.prov);
+            if (op.capa && op.capa.dibujar) { try { op.capa.dibujar(ctx, capaApi); } catch (e) { console.warn('[visor-rx] capa:', e); } ctx.setTransform(1, 0, 0, 1, 0, 0); }
             const c = pxmm();
             const I = F.info || {};
             info.innerHTML = `${esc(MOD[actual && actual.Modalidad] || '')}${actual && actual.Proyeccion ? ' · ' + esc(actual.Proyeccion) : ''}${actual && actual.Region ? ' · ' + esc(actual.Region) : ''}<br>${F.w}×${F.h}${I.modalidad ? ' · DICOM ' + esc(I.modalidad) : ''}${I.fecha ? ' · ' + esc(I.fecha.replace(/(\d{4})(\d{2})(\d{2})/, '$3/$2/$1')) : ''}`;
@@ -339,13 +355,26 @@
         }
 
         // ----- interacción -----
-        let arr = null;
+        let arr = null, capaArr = false;
+        // API que recibe la capa: conversión de coordenadas, redibujo y zoom a una zona de la imagen
+        const capaApi = {
+            aPantalla, aImagen, redibujar: () => dibujar(),
+            dpr: () => cv.width / Math.max(1, cv.clientWidth),
+            zoom: () => (V ? V.zoom : 1),
+            imagen: () => (F ? { w: F.w, h: F.h } : null),
+            estudio: () => actual,
+            lienzo: () => off,
+            enfocar: (x, y, ancho) => { if (!F || !V) return; V.cx = x; V.cy = y; if (ancho) V.zoom = Math.min(40, cv.width / ancho); dibujar(); },
+            ajustar: () => ajustar(),
+            herramienta: (h) => { const b = raiz.querySelector(`[data-h="${h}"]`); if (b) b.click(); }
+        };
         const pos = e => { const r = cv.getBoundingClientRect(), d = cv.width / Math.max(1, r.width); return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; };
         cv.addEventListener('contextmenu', e => e.preventDefault());
         cv.addEventListener('pointerdown', e => {
             if (!F) return;
             try { cv.setPointerCapture(e.pointerId); } catch (_) { }
             const [sx, sy] = pos(e);
+            if (herr === 'capa' && e.button === 0 && op.capa && op.capa.presionar && op.capa.presionar(aImagen(sx, sy), e, capaApi)) { capaArr = true; return; }
             if (['dist', 'ang', 'cobb', 'cal'].includes(herr) && e.button === 0) {
                 const p = aImagen(sx, sy);
                 if (!enCurso) enCurso = { t: herr, p: [] };
@@ -362,6 +391,7 @@
             if (!F) return;
             const [sx, sy] = pos(e);
             if (enCurso) { enCurso.prov = aImagen(sx, sy); dibujar(); return; }
+            if (herr === 'capa' && op.capa && op.capa.mover && (capaArr || !arr)) { op.capa.mover(aImagen(sx, sy), e, capaApi, capaArr); if (capaArr) return; }
             if (!arr) return;
             const dx = sx - arr.sx, dy = sy - arr.sy;
             if (herr === 'vn' || arr.boton === 2) {
@@ -375,7 +405,10 @@
             }
             dibujar();
         });
-        const soltar = () => { arr = null; };
+        const soltar = (e) => {
+            if (capaArr) { capaArr = false; if (op.capa && op.capa.soltar && e) { const [sx, sy] = pos(e); op.capa.soltar(aImagen(sx, sy), e, capaApi); } }
+            arr = null;
+        };
         cv.addEventListener('pointerup', soltar); cv.addEventListener('pointercancel', soltar);
         cv.addEventListener('wheel', e => {
             if (!F) return; e.preventDefault();
@@ -403,7 +436,8 @@
         raiz.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
             herr = b.dataset.h; enCurso = null;
             raiz.querySelectorAll('[data-h]').forEach(x => x.classList.toggle('on', x === b));
-            cv.style.cursor = herr === 'mover' ? 'grab' : herr === 'vn' ? 'ns-resize' : 'crosshair';
+            cv.style.cursor = herr === 'mover' ? 'grab' : herr === 'vn' ? 'ns-resize' : herr === 'capa' ? 'pointer' : 'crosshair';
+            if (op.capa && op.capa.activar) op.capa.activar(herr === 'capa', capaApi);
             dibujar();
         });
         const acc = {
@@ -488,6 +522,7 @@
             estudios: () => estudios.slice(),
             actual: () => actual,
             medidas: () => medidas.map(m => ({ t: m.t, valor: textoMedida(m) })),
+            capa: capaApi,
             captura: (w) => { if (!F) return null; const c = document.createElement('canvas'), k = (w || 320) / cv.width; c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k); c.getContext('2d').drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.8); },
             destruir: () => { ro.disconnect(); raiz.remove(); }
         };
