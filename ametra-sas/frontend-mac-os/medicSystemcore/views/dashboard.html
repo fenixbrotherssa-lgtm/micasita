@@ -62,7 +62,7 @@
             <section class="module-section">
                 <h3 class="section-title">Operaciones Clínicas</h3>
                 <div class="grid-layout">
-                    <div class="premium-card border-blue" onclick="window.router.load('pacientes')">
+                    <div class="premium-card border-blue" data-modulo="pacientes" onclick="window.router.load('pacientes')">
                         <div class="card-icon-box blue"><i class="fas fa-user-injured"></i></div>
                         <div class="card-content">
                             <h4>Pacientes</h4>
@@ -71,7 +71,7 @@
                         <div class="card-arrow"><i class="fas fa-arrow-right"></i></div>
                     </div>
 
-                    <div class="premium-card border-purple" onclick="window.router.load('citas')">
+                    <div class="premium-card border-purple" data-modulo="agenda" onclick="window.router.load('citas')">
                         <div class="card-icon-box purple"><i class="fas fa-calendar-alt"></i></div>
                         <div class="card-content">
                             <h4>Citas Médicas</h4>
@@ -80,7 +80,7 @@
                         <div class="card-arrow"><i class="fas fa-arrow-right"></i></div>
                     </div>
 
-                    <div class="premium-card border-cyan" onclick="window.router.load('inventario')">
+                    <div class="premium-card border-cyan" data-modulo="inventario" onclick="window.router.load('inventario')">
                         <div class="card-icon-box cyan"><i class="fas fa-box-open"></i></div>
                         <div class="card-content">
                             <h4>Inventario</h4>
@@ -103,7 +103,7 @@
             <section class="module-section">
                 <h3 class="section-title">Gestión Financiera</h3>
                 <div class="grid-layout">
-                    <div class="premium-card border-green" onclick="window.router.load('caja')">
+                    <div class="premium-card border-green" data-modulo="caja" onclick="window.router.load('caja')">
                         <div class="card-icon-box green"><i class="fas fa-cash-register"></i></div>
                         <div class="card-content">
                             <h4>Caja y Cierres</h4>
@@ -111,7 +111,7 @@
                         </div>
                     </div>
 
-                    <div class="premium-card border-indigo" onclick="window.router.load('facturacion')">
+                    <div class="premium-card border-indigo" data-modulo="facturacion" onclick="window.router.load('facturacion')">
                         <div class="card-icon-box indigo"><i class="fas fa-file-invoice-dollar"></i></div>
                         <div class="card-content">
                             <h4>Facturación</h4>
@@ -120,7 +120,7 @@
                         <div class="card-arrow"><i class="fas fa-arrow-right"></i></div>
                     </div>
 
-                    <div class="premium-card border-red" data-role="1" onclick="window.router.load('gastos')">
+                    <div class="premium-card border-red" data-role="1" data-modulo="gastos" onclick="window.router.load('gastos')">
                         <div class="card-icon-box red"><i class="fas fa-file-invoice-dollar"></i></div>
                         <div class="card-content">
                             <h4>Ingresos y Gastos</h4>
@@ -128,7 +128,15 @@
                         </div>
                     </div>
 
-                    <div class="premium-card border-orange" data-role="1" onclick="window.router.load('reportes')">
+                    <div class="premium-card border-indigo" data-role="1" data-modulo="contabilidad" onclick="window.router.load('contabilidad')">
+                        <div class="card-icon-box indigo"><i class="fas fa-scale-balanced"></i></div>
+                        <div class="card-content">
+                            <h4>Contabilidad</h4>
+                            <p>Libros, balances, compras SRI y ATS</p>
+                        </div>
+                    </div>
+
+                    <div class="premium-card border-orange" data-role="1" data-modulo="reportes" onclick="window.router.load('reportes')">
                         <div class="card-icon-box orange"><i class="fas fa-chart-line"></i></div>
                         <div class="card-content">
                             <h4>Reportes KPI</h4>
@@ -136,7 +144,7 @@
                         </div>
                     </div>
 
-                    <div class="premium-card border-green" data-role="1" onclick="window.router.load('comisiones')">
+                    <div class="premium-card border-green" data-role="1" data-modulo="comisiones" onclick="window.router.load('comisiones')">
                         <div class="card-icon-box green"><i class="fas fa-hand-holding-usd"></i></div>
                         <div class="card-content">
                             <h4>Comisiones</h4>
@@ -144,7 +152,7 @@
                         </div>
                     </div>
 
-                    <div class="premium-card border-indigo" data-role="1" onclick="window.router.load('nomina')">
+                    <div class="premium-card border-indigo" data-role="1" data-modulo="nomina" onclick="window.router.load('nomina')">
                         <div class="card-icon-box indigo"><i class="fas fa-id-badge"></i></div>
                         <div class="card-content">
                             <h4>Nómina</h4>
@@ -152,7 +160,7 @@
                         </div>
                     </div>
 
-                    <div class="premium-card border-pink" data-role="1" onclick="window.router.load('crm')">
+                    <div class="premium-card border-pink" data-role="1" data-modulo="crm" onclick="window.router.load('crm')">
                         <div class="card-icon-box pink"><i class="fas fa-heart"></i></div>
                         <div class="card-content">
                             <h4>CRM &amp; Marketing</h4>
@@ -162,24 +170,28 @@
                 </div>
             </section>
 
-            <section class="module-section" data-role="1">
+            <section class="module-section" data-role="1" data-modulos-hijos="1">
                 <h3 class="section-title">Configuración de Sistema</h3>
                 <div class="grid-layout compact">
-                    <div class="premium-card admin-mini" onclick="window.router.load('usuarios')">
+                    <div class="premium-card admin-mini" data-modulo="personal" onclick="window.router.load('usuarios')">
                         <i class="fas fa-user-md"></i>
                         <span>Personal</span>
                     </div>
-                    <div class="premium-card admin-mini" onclick="window.router.load('sucursales')">
+                    <div class="premium-card admin-mini" data-modulo="sucursales" onclick="window.router.load('sucursales')">
                         <i class="fas fa-clinic-medical"></i>
                         <span>Sucursales</span>
                     </div>
-                    <div class="premium-card admin-mini" onclick="window.conveniosModule && window.conveniosModule.abrirGestion()">
+                    <div class="premium-card admin-mini" data-modulo="convenios" onclick="window.conveniosModule && window.conveniosModule.abrirGestion()">
                         <i class="fas fa-shield-heart"></i>
                         <span>Convenios y seguros</span>
                     </div>
-                    <div class="premium-card admin-mini" onclick="window.cuotasModule && window.cuotasModule.abrirPanel()">
+                    <div class="premium-card admin-mini" data-modulo="cuotas" onclick="window.cuotasModule && window.cuotasModule.abrirPanel()">
                         <i class="fas fa-credit-card"></i>
                         <span>Cobros en línea y cuotas</span>
+                    </div>
+                    <div class="premium-card admin-mini" data-modulo="roles" onclick="window.router.load('roles')">
+                        <i class="fas fa-user-shield"></i>
+                        <span>Roles y permisos</span>
                     </div>
                 </div>
             </section>

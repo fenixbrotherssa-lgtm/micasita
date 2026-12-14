@@ -61,6 +61,7 @@ const inventarioController = {
                 .input('fec',  sql.Date,           fechaSQL(fecha || null))
                 .input('min',  sql.Int,            stock_minimo || 5);
 
+            let ins = null;
             if (id_item) {
                 // Reposición: suma cantidad y recalcula porciones disponibles
                 await request.input('id', sql.Int, id_item)
@@ -80,16 +81,28 @@ const inventarioController = {
                         WHERE ID_Item = @id AND ID_Clinica = @cli
                     `);
             } else {
-                await request.query(`
+                ins = await request.query(`
                     INSERT INTO Inventario
                     (ID_Clinica, ID_Usuario_Registro, Tipo, Nombre, Precio_Unitario, Cantidad,
                      Numero_Factura, Fecha_Compra, Stock_Minimo, Fecha_Registro, Activo,
                      Porciones_Por_Unidad, Porciones_Disponibles)
+                    OUTPUT INSERTED.ID_Item
                     VALUES
                     (@cli, @user, @tipo, @nom, @pre, @cant,
                      @fac, @fec, @min, GETDATE(), 1,
                      1, 0)
                 `);
+            }
+            // 2026-12-14 (contabilidad): toda entrada queda en el kárdex con su costo (antes la reposición no dejaba movimiento)
+            const idMov = id_item || (ins && ins.recordset && ins.recordset[0] && ins.recordset[0].ID_Item);
+            if (idMov && parseInt(cantidad, 10) > 0) {
+                try {
+                    await pool.request().input('i', sql.Int, idMov).input('cl', sql.Int, id_clinica).input('u', sql.Int, id_usuario || null).input('c', sql.Int, parseInt(cantidad, 10))
+                        .input('t', sql.VarChar(30), id_item ? 'REPOSICION' : 'INGRESO_INICIAL').input('m', sql.NVarChar(400), `${id_item ? 'Reposición' : 'Ingreso inicial'} desde Inventario${factura ? ' · factura ' + factura : ''}`)
+                        .input('k', sql.Decimal(12, 4), precio || null)
+                        .query(`INSERT INTO Inventario_Movimientos (ID_Item, ID_Clinica, ID_Usuario, Tipo_Movimiento, Cantidad_Unidades, Motivo, Costo_Unitario, Saldo_Item)
+                                SELECT @i, @cl, @u, @t, @c, @m, @k, Cantidad FROM Inventario WHERE ID_Item = @i`);
+                } catch (e) { console.error('⚠️ [Inventario] No se registró la entrada en el kárdex:', e.message); }
             }
             res.json({ status: 'Success', message: 'Inventario actualizado correctamente' });
         } catch (error) {
@@ -144,8 +157,8 @@ const inventarioController = {
                 .input('motivo',   sql.NVarChar, motivo || 'Salida general')
                 .query(`
                     INSERT INTO Inventario_Movimientos
-                    (ID_Item, ID_Clinica, ID_Usuario, Tipo_Movimiento, Cantidad_Unidades, Motivo)
-                    VALUES (@id_item, @id_cli, @id_usu, 'SALIDA_GENERAL', @cant, @motivo)
+                    (ID_Item, ID_Clinica, ID_Usuario, Tipo_Movimiento, Cantidad_Unidades, Motivo, Costo_Unitario)
+                    SELECT @id_item, @id_cli, @id_usu, 'SALIDA_GENERAL', @cant, @motivo, Precio_Unitario FROM Inventario WHERE ID_Item = @id_item
                 `);
 
             await tr.commit();
@@ -367,10 +380,10 @@ const inventarioController = {
                 .query(`
                     INSERT INTO Inventario_Movimientos
                     (ID_Item, ID_Clinica, ID_Usuario, Tipo_Movimiento,
-                     Cantidad_Unidades, Porciones_Cantidad, Motivo, Referencia_Externa)
-                    VALUES
-                    (@id_item, @id_cli, @id_dest, 'ASIGNACION',
-                     @cant, @porciones, @motivo, @ref)
+                     Cantidad_Unidades, Porciones_Cantidad, Motivo, Referencia_Externa, Costo_Unitario)
+                    SELECT
+                     @id_item, @id_cli, @id_dest, 'ASIGNACION',
+                     @cant, @porciones, @motivo, @ref, Precio_Unitario FROM Inventario WHERE ID_Item = @id_item
                 `);
 
             await tr.commit();

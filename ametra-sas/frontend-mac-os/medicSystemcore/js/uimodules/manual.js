@@ -511,6 +511,44 @@ const MODULOS_MANUAL = [
         ]
     },
     {
+        id: 'contabilidad', file: 'contabilidad.html', icon: 'scale-balanced', color: '#4f46e5', role: 'admin',
+        title: 'Contabilidad',
+        purpose: 'Contabilidad de partida doble (NIIF para PYMES) que se lleva sola: cada cobro, egreso, cierre de caja y movimiento de inventario genera su asiento. Libro diario, mayor, balance de comprobación, estado de resultados por área, balance general, periodos, compras con sustento tributario (retenciones) y el ATS para el SRI.',
+        steps: [
+            'Abre <b>Contabilidad</b> desde Gestión Financiera y presiona <b>Iniciar la contabilidad</b>: elige la fecha de inicio (por ejemplo, el primer día del mes). El sistema crea el asiento de <b>Apertura</b> con el valor del inventario y contabiliza todo lo ocurrido desde esa fecha. Solo se inicia una vez.',
+            'Revisa el <b>Resumen</b>: la conciliación compara lo contable con lo operativo (inventario, caja, bancos, IVA) y muestra alertas si algo no cuadra.',
+            'En <b>Cuentas automáticas</b> confirma a qué cuenta va cada concepto (caja, bancos, ingresos de odontología, costo de pacientes, mermas…) y en <b>Plan de cuentas</b> asigna una cuenta a cada <b>Rubro</b> de Ingresos y Gastos (el sistema ya sugiere una por el nombre).',
+            'Consulta el <b>Libro diario</b>, el <b>Mayor</b> de una cuenta, el <b>Balance de comprobación</b>, el <b>Estado de resultados por área</b> y el <b>Balance general</b>. Todo se exporta a Excel e imprime con firmas.',
+            'Para lo que no nace de un documento (depreciaciones, préstamos, aportes) registra un <b>Asiento manual</b>: Debe y Haber deben cuadrar.',
+            'En <b>Compras SRI</b> registra las facturas de proveedores con su sustento tributario y las <b>retenciones</b> de IVA y renta (puedes partir de un egreso ya registrado).',
+            'Cada mes genera el <b>ATS</b> (Anexo Transaccional Simplificado): elige el mes, revisa la vista previa y descarga el XML o el ZIP para subirlo al portal del SRI. Queda un historial de cada generación con su huella.',
+            'Al terminar el mes, con todas las cajas cerradas, usa <b>Periodos → Cerrar periodo</b>: nada con fecha de ese mes se puede registrar ni borrar después.'
+        ],
+        actions: [
+            { icon: 'play', label: 'Iniciar la contabilidad', desc: 'Fija la fecha de inicio, crea la apertura y contabiliza todo desde ahí.' },
+            { icon: 'pen-to-square', label: 'Asiento manual', desc: 'Registra un asiento propio; no se guarda si no cuadra.' },
+            { icon: 'ban', label: 'Anular / Reverso', desc: 'Un asiento manual se anula en periodo abierto; en periodo cerrado se registra un reverso. Los automáticos se corrigen en su documento.' },
+            { icon: 'file-invoice', label: 'Compras SRI', desc: 'Facturas de proveedores con retenciones de IVA y renta (códigos del SRI).' },
+            { icon: 'file-export', label: 'ATS', desc: 'Genera el Anexo Transaccional Simplificado del mes (XML / ZIP) con historial.' },
+            { icon: 'lock', label: 'Cerrar / Reabrir periodo', desc: 'Sella un mes; reabrir exige un motivo que queda en la auditoría.' }
+        ],
+        sections: [
+            { t: 'Resumen y conciliación', d: 'Inventario contable = operativo, caja, bancos, IVA y alertas' },
+            { t: 'Libro diario y Mayor', d: 'Asientos con sus líneas, origen (cobro, egreso, inventario, cierre de caja, manual) y estado' },
+            { t: 'Estados financieros', d: 'Comprobación, resultados por área y balance general' },
+            { t: 'Plan de cuentas', d: '90 cuentas NIIF para salud, editables; rubros de gasto vinculados' },
+            { t: 'Compras SRI y ATS', d: 'Compras con retenciones e historial de anexos generados' }
+        ],
+        warnings: [
+            'Los asientos automáticos <b>no se editan a mano</b>: si un cobro, egreso o cierre de caja estaba mal, corrige el documento y el asiento se rehace (o se anula o revierte) solo.',
+            'La contabilidad es en <b>base de efectivo</b> para los servicios: el ingreso se registra cuando se cobra. Los saldos pendientes de pacientes y convenios se muestran como información, sin asiento.',
+            '<b>Cerrar un periodo exige</b> que todas las cajas de ese mes estén cerradas. Un egreso de un mes cerrado ya no se puede borrar (la base de datos lo impide).',
+            'El ATS que se descarga es el archivo para el SRI: revisa las compras y retenciones del mes antes de generarlo. Lo puede revisar tu contador.',
+            'Por defecto este módulo es solo del Administrador; en <b>Roles y permisos</b> se le puede conceder a un contador (por ejemplo, solo Ver y Crear).'
+        ],
+        note: 'El inventario se valora al costo registrado en cada movimiento (kárdex). Las entregas de materiales al doctor cuentan como costo de atención a pacientes; las salidas generales, como mermas.'
+    },
+    {
         id: 'kpi', file: 'kpi.html', icon: 'chart-line', color: '#f59e0b', role: 'admin',
         title: 'Reportes KPI',
         purpose: 'Inteligencia de negocio: indicadores clave de la clínica (ingresos, efectividad de citas, cancelaciones, ticket promedio), gráficos de tendencia, ranking de doctores y servicios más rentables.',
@@ -629,7 +667,7 @@ const MODULOS_MANUAL = [
         steps: [
             'Presiona <b>Nuevo Usuario</b> y completa cédula, nombres, usuario y contraseña.',
             'Si es un médico, ingresa su <b>Registro Sanitario / MSP</b> — aparece impreso en recetas y consentimientos.',
-            'Asigna el <b>Rol de Acceso</b> correcto (Administrador, Asistente o Médico) y la sede.',
+            'Asigna el <b>Rol de Acceso</b> (Administrador, Asistente, Médico o cualquier rol creado en <b>Roles y permisos</b>) y la sede. Si esa persona necesita algo distinto a su rol, dale una excepción en Roles y permisos.',
             'Guarda. Si alguien deja la clínica, edítalo y desmarca <b>Activo</b> en vez de intentar borrarlo.'
         ],
         actions: [
@@ -637,13 +675,44 @@ const MODULOS_MANUAL = [
             { icon: 'save', label: 'Guardar Usuario', desc: 'Confirma los datos y el rol asignado.' }
         ],
         sections: [
-            { t: 'Roles disponibles', d: 'Administrador Global · Asistente Administrativo · Médico/Especialista' },
+            { t: 'Roles disponibles', d: 'Administrador · Asistente Administrativo · Médico/Especialista · y los roles propios creados en Roles y permisos' },
             { t: 'Estado de cuenta', d: 'Activo/Inactivo, para revocar acceso sin borrar el historial del usuario' }
         ],
         warnings: [
             'AMETRA OS <b>no tiene función para eliminar un usuario</b> — solo se puede desactivar. Es intencional: todo lo que ese usuario hizo (tratamientos, cierres de caja, citas) debe seguir siendo rastreable.',
             'Cédula y nombre de usuario deben ser únicos en <b>todo el sistema</b>, no solo en tu sede — si el registro rechaza un dato como duplicado, probablemente ya existe en otra clínica del mismo sistema.',
             'Desactivar a un doctor no revisa si tiene citas o tratamientos pendientes asignados — revisa eso a mano antes de desactivarlo, para no dejar pacientes con un médico responsable inactivo.'
+        ]
+    },
+    {
+        id: 'roles', file: 'roles.html', icon: 'user-shield', color: '#4f46e5', role: 'admin',
+        title: 'Roles y permisos',
+        purpose: 'Define qué puede <b>ver, crear, editar y eliminar</b> cada rol en cada módulo, y permite <b>excepciones por persona</b> sin crear roles nuevos. Cada cambio queda registrado en la auditoría.',
+        steps: [
+            'Abre <b>Configuración → Roles y permisos</b>. A la izquierda están los roles: Administrador, Asistente Administrativo y Médico / Especialista vienen con el sistema y conservan el mismo acceso que tenían antes.',
+            'Elige un rol y marca en la matriz los permisos por módulo (Ver, Crear, Editar, Eliminar). Quitar "Ver" quita todo; marcar otra acción marca "Ver". Presiona <b>Guardar permisos</b>.',
+            'Para un perfil distinto (Recepción, Contador, Higienista…) presiona <b>Nuevo</b>, ponle nombre y, si quieres, parte de los permisos de un rol existente. Luego asígnalo en <b>Personal</b> al usuario.',
+            'Si solo una persona necesita algo diferente, ve a <b>Excepciones por usuario</b>, elige a la persona y en cada casilla escoge <b>Hereda</b> (lo del rol), <b>Conceder</b> o <b>Quitar</b>. La columna Resultado muestra lo que realmente podrá hacer.',
+            'Revisa en <b>Auditoría</b> quién cambió qué y cuándo (roles, permisos, usuarios y contabilidad).'
+        ],
+        actions: [
+            { icon: 'plus', label: 'Nuevo', desc: 'Crea un rol vacío o copiando los permisos de otro.' },
+            { icon: 'check', label: 'Guardar permisos', desc: 'Aplica la matriz del rol a todos sus usuarios al instante.' },
+            { icon: 'user-gear', label: 'Excepciones por usuario', desc: 'Concede o quita permisos a una sola persona.' },
+            { icon: 'trash', label: 'Eliminar / desactivar', desc: 'Un rol sin usuarios se elimina; con usuarios se desactiva para conservar la trazabilidad.' },
+            { icon: 'clock-rotate-left', label: 'Auditoría', desc: 'Historial de cambios con fecha, usuario y detalle.' }
+        ],
+        sections: [
+            { t: 'Roles', d: 'Lista con número de usuarios; los del sistema no cambian de nombre ni se eliminan' },
+            { t: 'Matriz de permisos', d: 'Módulos agrupados (Clínica, Finanzas, Gestión, Configuración) × Ver / Crear / Editar / Eliminar' },
+            { t: 'Excepciones por usuario', d: 'Hereda / Conceder / Quitar por acción, con el resultado efectivo' },
+            { t: 'Auditoría', d: 'Últimos cambios del sistema' }
+        ],
+        warnings: [
+            'El <b>Administrador siempre tiene acceso total</b> y no admite excepciones. Nadie puede cambiar sus propios permisos.',
+            'Solo un Administrador puede crear usuarios Administradores o modificar uno.',
+            'Los permisos se revisan en el servidor, no solo en la pantalla: aunque alguien conozca la dirección de un módulo, si no tiene permiso el sistema lo rechaza.',
+            'Los cambios se aplican de inmediato; la persona afectada ve el menú actualizado al volver al Inicio.'
         ]
     },
     {
@@ -684,8 +753,8 @@ const MODULOS_MANUAL = [
 const GRUPOS_MANUAL = [
     { label: 'Inicio', ids: ['login', 'dashboard'] },
     { label: 'Operaciones Clínicas', ids: ['pacientes', 'citas', 'historia_clinica', 'odontograma', 'tratamientos', 'documentos', 'convenios', 'cuotas', 'pagos'] },
-    { label: 'Gestión Financiera', ids: ['caja', 'facturacion', 'inventario', 'gastos', 'kpi', 'comisiones', 'nomina', 'crm'] },
-    { label: 'Configuración', ids: ['usuarios', 'sucursales'] }
+    { label: 'Gestión Financiera', ids: ['caja', 'facturacion', 'inventario', 'gastos', 'contabilidad', 'kpi', 'comisiones', 'nomina', 'crm'] },
+    { label: 'Configuración', ids: ['usuarios', 'roles', 'sucursales'] }
 ];
 
 function moduloManualPorId(id) { return MODULOS_MANUAL.filter(m => m.id === id)[0]; }
@@ -759,8 +828,8 @@ function renderOdoLegendManual(items) {
 
 function renderModuloManual(m) {
     const roleChip = m.role === 'admin'
-        ? `<span class="manual-role-chip admin">${iconoManual('shield-alt')} Solo Administrador</span>`
-        : `<span class="manual-role-chip all">${iconoManual('users')} Todos los roles</span>`;
+        ? `<span class="manual-role-chip admin">${iconoManual('shield-alt')} Por defecto solo Administrador</span>`
+        : `<span class="manual-role-chip all">${iconoManual('users')} Según permisos del rol</span>`;
     const note = m.note ? `<div class="manual-note">${iconoManual('info-circle')}<div><b>Nota: </b>${m.note}</div></div>` : '';
 
     return `<section class="manual-module" id="modulo-${m.id}">

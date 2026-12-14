@@ -711,6 +711,16 @@ async function ensureSchemaExtendida(pool) {
             IF NOT EXISTS (SELECT 1 FROM Sistema_Instalacion)
                 INSERT INTO Sistema_Instalacion (ID_Instalacion) VALUES (CONVERT(NVARCHAR(36), NEWID()))`);
     });
+
+    // 2026-12-14: roles y permisos con excepciones por usuario + auditoría del sistema (portado de AMETRA Advanced)
+    await paso('roles y permisos', async () => {
+        await require('./ensureSchemaPermisos').ensureSchemaPermisos(pool);
+    });
+
+    // 2026-12-14: contabilidad de partida doble + compras SRI / ATS (portado de AMETRA Advanced)
+    await paso('contabilidad y ATS', async () => {
+        await require('./ensureSchemaContabilidad').ensureSchemaContabilidad(pool);
+    });
 }
 
 module.exports = { ensureSchemaExtendida };

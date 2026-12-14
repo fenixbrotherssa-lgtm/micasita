@@ -13,7 +13,25 @@ window.usuariosModule = {
 
         this.bindEvents();
         this.cargarClinicas();
+        this.cargarRoles();
         this.listar();
+    },
+
+    // 2026-12-14 (roles y permisos): el selector muestra los roles reales (también los creados en Roles y permisos)
+    cargarRoles: async function() {
+        const sel = document.getElementById('user-rol');
+        if (!sel) return;
+        try {
+            const r = await window.api.get('/permisos/roles');
+            const lista = (r && r.status === 'Success' && r.data) || [];
+            if (!lista.length) return;   // sin respuesta: quedan las 3 opciones de siempre
+            const actual = sel.value;
+            const soyAdmin = parseInt((this.sesion || {}).ID_Rol || (this.sesion || {}).id_rol, 10) === 1;
+            sel.innerHTML = lista.filter(x => x.Activo || String(x.ID_Rol) === actual)
+                .filter(x => soyAdmin || x.ID_Rol !== 1)
+                .map(x => `<option value="${x.ID_Rol}">${String(x.Descripcion).replace(/</g, '&lt;')}${x.Activo ? '' : ' (inactivo)'}</option>`).join('');
+            if (actual) sel.value = actual;
+        } catch (e) { console.warn('Roles: se usan las opciones fijas', e); }
     },
 
     bindEvents: function() {

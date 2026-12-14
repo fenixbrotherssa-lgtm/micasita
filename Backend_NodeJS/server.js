@@ -23,6 +23,7 @@ require('./services/agendaNotificationService'); // registra el cron de push de 
 
 // --- IMPORTACIÓN DEL ESCUDO DE SEGURIDAD (JWT) ---
 const verificarToken = require('./middlewares/authMiddleware');
+const { guardaModulo } = require('./middlewares/permisos');   // 2026-12-14: roles y permisos por módulo
 
 const app = express();
 const server = http.createServer(app); 
@@ -212,7 +213,7 @@ app.use('/api/convenios', verificarToken, require('./routes/convenioRoutes'));
 app.use('/api/cuotas', verificarToken, require('./routes/cuotasRoutes'));
 app.use('/api/pagos', verificarToken, require('./routes/pagoRoutes'));
 app.use('/api/caja', verificarToken, require('./routes/cajaRoutes'));
-app.use('/api/gastos', verificarToken, require('./routes/gastosRoutes'));
+app.use('/api/gastos', verificarToken, guardaModulo('gastos', ['nomina']), require('./routes/gastosRoutes'));   // 2026-12-14: permisos por módulo (Nómina lee los rubros)
 app.use('/api/presupuestos', verificarToken, require('./routes/presupuestos'));
 app.use('/api/tratamientos', verificarToken, require('./routes/routestratamientoRoutes'));
 app.use('/api/imagenes', verificarToken, require('./routes/imagenesRoutes'));   // v4.9.0: RX/DICOM privados (visor del odontograma)
@@ -234,13 +235,16 @@ app.use('/app', express.static(path.join(baseDir, 'public', 'app'), {
 app.use('/api/inventario', verificarToken, require('./routes/inventarioRoutes'));
 app.use('/api/citas', verificarToken, require('./routes/citasRoutes'));
 app.use('/api/kpi', verificarToken, require('./routes/kpiRoutes'));
-app.use('/api/comisiones', verificarToken, require('./routes/comisionRoutes'));
-app.use('/api/personal', verificarToken, require('./routes/personalRoutes'));
+app.use('/api/comisiones', verificarToken, guardaModulo('comisiones'), require('./routes/comisionRoutes'));
+app.use('/api/personal', verificarToken, guardaModulo('nomina'), require('./routes/personalRoutes'));
 app.use('/api/sistema', verificarToken, require('./routes/sistemaRoutes'));
 app.use('/api/ia', verificarToken, require('./routes/iaRoutes'));
 app.use('/api/facturacion', verificarToken, require('./routes/facturacionRoutes'));
+app.use('/api/permisos', verificarToken, require('./routes/permisosRoutes'));           // 2026-12-14: roles y permisos con excepciones
+app.use('/api/contabilidad', verificarToken, require('./routes/contabilidadRoutes'));   // 2026-12-14: contabilidad de partida doble (portada de AMETRA Advanced)
+app.use('/api/ats', verificarToken, require('./routes/atsRoutes'));                     // 2026-12-14: compras con sustento SRI y ATS
 app.use('/api/whatsapp', verificarToken, require('./routes/whatsappRoutes'));
-app.use('/api/crm', verificarToken, require('./routes/crmRoutes'));
+app.use('/api/crm', verificarToken, guardaModulo('crm'), require('./routes/crmRoutes'));
 app.use('/api/push', verificarToken, require('./routes/pushRoutes'));
 app.use('/api/ocr', verificarToken, require('./routes/ocrRoutes'));
 

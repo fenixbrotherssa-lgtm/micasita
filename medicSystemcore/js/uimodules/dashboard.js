@@ -9,6 +9,12 @@ window.dashboardModule = {
         try {
             const sesion = JSON.parse(sesionRaw);
 
+            // 0. Roles y permisos (2026-12-14): muestra solo los módulos que el rol + sus excepciones permiten
+            if (window.ametraPermisos) {
+                await window.ametraPermisos.cargar();
+                window.ametraPermisos.aplicarModulos(document.getElementById('app-root'));
+            }
+
             // 1. Renderizado de interfaz (Nombre, Clínica, Logo)
             this.renderInterfaz(sesion);
 
@@ -90,6 +96,10 @@ window.dashboardModule = {
         const rutaLogo = sesion.Logo_Ruta || sesion.logo_ruta;
 
         if (elNombreSide) elNombreSide.textContent = `${nombre} ${apellido}`;
+        // Rol real bajo el nombre (antes quedaba siempre "Administrador": el script de la vista no se ejecuta)
+        const elRol = document.getElementById('display-rol-side');
+        const dp = window.ametraPermisos && window.ametraPermisos.actuales();
+        if (elRol) elRol.textContent = (dp && dp.rolNombre) || (parseInt(sesion.ID_Rol || sesion.id_rol) === 1 ? 'Administrador' : parseInt(sesion.ID_Rol || sesion.id_rol) === 3 ? 'Médico / Especialista' : 'Asistente Administrativo');
         if (elWelcome) elWelcome.textContent = nombre.split(' ')[0];
         if (elClinicaSide) elClinicaSide.innerHTML = `${clinica} <span class="badge">PRO</span>`;
         if (elAvatar) elAvatar.textContent = nombre.charAt(0).toUpperCase();

@@ -37,8 +37,11 @@ window.router = {
             this.aplicarPermisosInterfaz(idRol);
 
             // 2. BLOQUEO DE NAVEGACIÓN (Seguridad)
-            const vistasSoloAdmin = ['usuarios', 'sucursales', 'gastos', 'kpi', 'reportes', 'crm', 'comisiones', 'nomina'];
-            if (idRol !== 1 && vistasSoloAdmin.includes(view)) {
+            const vistasSoloAdmin = ['usuarios', 'sucursales', 'gastos', 'kpi', 'reportes', 'crm', 'comisiones', 'nomina', 'contabilidad', 'roles'];
+            // 2026-12-14: con los permisos cargados manda Roles y permisos (rol + excepciones del usuario); sin ellos, la regla anterior por rol
+            const pv = window.ametraPermisos ? window.ametraPermisos.vista(view) : null;
+            const bloqueada = pv === null ? (idRol !== 1 && vistasSoloAdmin.includes(view)) : !pv;
+            if (bloqueada) {
                 console.warn("🚫 Acceso denegado a:", view);
                 return this.load('dashboard'); 
             }
@@ -146,6 +149,8 @@ window.router = {
             case 'reportes': if(window.kpiModule) window.kpiModule.init(); break;
             case 'pagos': if(window.cargarDatosDePago) window.cargarDatosDePago(id, params.plan); break;
             case 'facturacion': if(window.facturacionModule) window.facturacionModule.init(); break;
+            case 'contabilidad': if(window.contabilidadModule) window.contabilidadModule.init(); break;
+            case 'roles': if(window.rolesModule) window.rolesModule.init(); break;
             case 'crm': if(window.crmModule) window.crmModule.init(); break;
             case 'comisiones': if(window.comisionesModule) window.comisionesModule.init(); break;
             case 'nomina': if(window.personalModule) window.personalModule.init(); break;
@@ -236,6 +241,7 @@ window.router = {
 
 window.cerrarSesion = function() {
     localStorage.removeItem('usuario_sesion');
+    if (window.ametraPermisos) window.ametraPermisos.limpiar();
     document.body.removeAttribute('data-user-role');
     window.location.reload();
 };
