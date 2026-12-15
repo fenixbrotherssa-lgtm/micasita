@@ -185,4 +185,5 @@ router.get('/', async (req, res) => {
     }
 });
 
+router.calcularAlcance = calcularAlcance;   // la usa también /api/finanzas-movil
 module.exports = router;

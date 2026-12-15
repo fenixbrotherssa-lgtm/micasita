@@ -243,6 +243,7 @@ app.use('/api/facturacion', verificarToken, require('./routes/facturacionRoutes'
 app.use('/api/permisos', verificarToken, require('./routes/permisosRoutes'));           // 2026-12-14: roles y permisos con excepciones
 app.use('/api/ingresos', verificarToken, require('./routes/ingresosRoutes'));           // 2026-12-14: ingresos según el rol (app móvil)
 app.use('/api/gastos-movil', verificarToken, require('./routes/gastosMovilRoutes'));   // 2026-12-14: gastos con foto de la factura desde el celular
+app.use('/api/finanzas-movil', verificarToken, require('./routes/finanzasMovilRoutes'));   // 2026-12-14: finanzas en la app móvil según rol
 app.use('/api/contabilidad', verificarToken, require('./routes/contabilidadRoutes'));   // 2026-12-14: contabilidad de partida doble (portada de AMETRA Advanced)
 app.use('/api/ats', verificarToken, require('./routes/atsRoutes'));                     // 2026-12-14: compras con sustento SRI y ATS
 app.use('/api/whatsapp', verificarToken, require('./routes/whatsappRoutes'));
