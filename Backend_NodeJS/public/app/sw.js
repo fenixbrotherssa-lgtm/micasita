@@ -3,9 +3,9 @@
 // - Archivos con hash (assets/): de la caché (no cambian nunca; un build nuevo trae nombres nuevos).
 // - /api y /socket.io: NUNCA pasan por la caché (datos clínicos siempre del servidor; lo offline lo maneja IndexedDB).
 // - Notificaciones Web Push (sin Firebase) y apertura de la pantalla que corresponde al tocarlas.
-const VERSION = 'ametra-os-pwa-0.2.0-20261214235511';
+const VERSION = 'ametra-os-pwa-0.2.0-20261215010150';
 const BASE = new URL('./', self.location).pathname;   // "/app/"
-const PRECARGA = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'icons/icono-192.png', BASE + 'assets/base-BBFB7fN0.js', BASE + 'assets/casrodsoft-logo-Dg0eAoYF.png', BASE + 'assets/index-br_KHmSI.js', BASE + 'assets/index-BUrVpZEa.js', BASE + 'assets/index-DTN7k52C.js', BASE + 'assets/index-FF8AnuJV.js', BASE + 'assets/index-RPiI5r6X.js', BASE + 'assets/logo-Beg2PWlT.png', BASE + 'assets/native-oYXMu7E1.js', BASE + 'assets/web-BFm3X03J.js', BASE + 'assets/web-C0F_E0SF.js', BASE + 'assets/web-C33a0f6S.js'];
+const PRECARGA = [BASE, BASE + 'index.html', BASE + 'manifest.webmanifest', BASE + 'icons/icono-192.png', BASE + 'assets/base-DIwq9bhP.js', BASE + 'assets/casrodsoft-logo-Dg0eAoYF.png', BASE + 'assets/index--iIwGL1_.js', BASE + 'assets/index-BYUhhBNU.js', BASE + 'assets/index-CBenDKy_.js', BASE + 'assets/index-TNA3FZnD.js', BASE + 'assets/index-YHBgMnU6.js', BASE + 'assets/logo-Beg2PWlT.png', BASE + 'assets/native-CNX-H3ad.js', BASE + 'assets/web-CC6vyU31.js', BASE + 'assets/web-DoGe5WOo.js', BASE + 'assets/web-FuTiZ_aZ.js'];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(VERSION).then((c) => c.addAll(PRECARGA)).catch(() => {}));
