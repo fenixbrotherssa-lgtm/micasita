@@ -7,7 +7,9 @@ const fs = require('fs');     // <--- AÑADIDO: Necesario para localizar el ejec
 const os = require('os');     // <--- AÑADIDO: Para ubicar la caché por defecto de Puppeteer
 const { execFileSync } = require('child_process'); // <--- AÑADIDO: para limpiar Chrome huérfano al arrancar
 const { getConnection, sql } = require('../config/db');
-const { dispararAlertaEmergencia, estaFueraDeHorario } = require('./guardiaService');
+const { dispararAlertaEmergencia } = require('./guardiaService');
+const { sedesConRecordatorioA, ahoraEcuador, diaSemana, obtenerHorarioSede, turnosDelDia, estaFueraDeHorario, tieneAtencionNocturna } = require('./horarioService');
+const { fechaSQL } = require('./fechaSQL'); // evita que sql.Date filtre un día menos
 const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
 const sesionesConversacion = new Map();
@@ -201,11 +203,11 @@ function sumarMediaHora(hhmm) {
 }
 
 async function obtenerHorariosLibres(pool, id_clinica, fecha, id_doctor) {
-    const jornada = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00"];
     try {
-        // Calcular fecha y hora actual en Ecuador
-        const ahora = new Date();
-        ahora.setHours(ahora.getHours() - 5);
+        // Turnos según el horario de la sede (módulo Sucursales)
+        const [anio, mes, dia] = fecha.split('-').map(Number);
+        const jornada = turnosDelDia(await obtenerHorarioSede(pool, id_clinica), diaSemana(new Date(anio, mes - 1, dia)));
+        const ahora = ahoraEcuador();
         const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
         const fechaHoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
         const esHoy = fecha === fechaHoy;
@@ -215,7 +217,7 @@ async function obtenerHorariosLibres(pool, id_clinica, fecha, id_doctor) {
         // puede durar más de 30 min, y comparar solo el inicio exacto dejaba "libre" el
         // segundo tramo de una cita larga — el mismo hueco quedaba ofrecible dos veces.
         const res = await pool.request()
-            .input('f', sql.Date, fecha)
+            .input('f', sql.Date, fechaSQL(fecha))
             .input('cli', sql.Int, id_clinica)
             .input('doc', sql.Int, id_doctor)
             .query(`SELECT LEFT(CAST(Hora_Inicio AS VARCHAR), 5) as inicio, LEFT(CAST(Hora_Fin AS VARCHAR), 5) as fin FROM Citas WHERE Fecha_Cita = @f AND ID_Clinica = @cli AND ID_Doctor = @doc AND Estado != 'Cancelada'`);
@@ -256,18 +258,19 @@ async function hayDisponibilidadEnFecha(pool, id_clinica, fecha) {
 
 async function generarOpcionesDias(pool, id_clinica) {
     const dias = [];
+    const horario = await obtenerHorarioSede(pool, id_clinica);
     for (let i = 0; i <= 13; i++) {  // ✅ Antes: i = 1, ahora incluye HOY
-        const d = new Date();
-        d.setHours(d.getHours() - 5); // Ajuste Ecuador
+        const d = ahoraEcuador();
         d.setDate(d.getDate() + i);
+        if (!turnosDelDia(horario, diaSemana(d)).length) continue; // la sede no atiende ese día
 
         const anio = d.getFullYear();
         const mes = String(d.getMonth() + 1).padStart(2, '0');
         const dia = String(d.getDate()).padStart(2, '0');
         const fechaLimpia = `${anio}-${mes}-${dia}`;
 
-        if (d.getDay() === 0) {
-            // Domingo: se ofrece como opción solo si hay disponibilidad real ese día
+        if (d.getDay() === 0 || i === 0) {
+            // Domingo y hoy (puede que ya no queden turnos): se ofrece como opción solo si hay disponibilidad real ese día
             if (await hayDisponibilidadEnFecha(pool, id_clinica, fechaLimpia)) {
                 dias.push({ label: formatearFechaEcuador(d), value: fechaLimpia });
             }
@@ -401,6 +404,7 @@ client.on('message', async (msg) => {
                     chat.idPacienteRegistrado = checkP.recordset[0].ID_Paciente;
                     chat.estado = 'AGENDAR_FECHA'; sesionesConversacion.set(msg.from, chat);
                     const diasSede = await generarOpcionesDias(pool, chat.id_clinica_seleccionada);
+                    chat.diasMostrados = diasSede.map(d => d.value);
                     return await msg.reply(`📍 Sede: *${chat.ciudad_seleccionada}*\n\n📅 *ELIJA EL DÍA DE SU CITA:*\n\n${diasSede.map((d,i) => `${i+1}️⃣ ${d.label}`).join('\n')}${navFooter}`);
                 }
             } else {
@@ -446,6 +450,7 @@ client.on('message', async (msg) => {
 
                     await msg.reply(`✨ *PACIENTE RECONOCIDO*\n\nHola de nuevo, ${paciente.Nombres}. Ya contamos con su registro en el sistema.`);
                     const diasReconocido = await generarOpcionesDias(pool, chat.id_clinica_seleccionada);
+                    chat.diasMostrados = diasReconocido.map(d => d.value);
                     return await msg.reply(`📅 *ELIJA EL DÍA DE SU CITA:*\n\n${diasReconocido.map((d,i) => `${i+1}️⃣ ${d.label}`).join('\n')}${navFooter}`);
                 }
 
@@ -516,6 +521,7 @@ client.on('message', async (msg) => {
 
                     await msg.reply(mensaje);
                     const diasRegistro = await generarOpcionesDias(pool, chat.id_clinica_seleccionada);
+                    chat.diasMostrados = diasRegistro.map(d => d.value);
                     return await msg.reply(`📅 *ELIJA EL DÍA DE SU CITA:*\n\n${diasRegistro.map((d,i) => `${i+1}️⃣ ${d.label}`).join('\n')}${navFooter}`);
 
                 } catch (dbErr) {
@@ -541,6 +547,12 @@ client.on('message', async (msg) => {
         if (chat.estado === 'AGENDAR_FECHA') {
             const opciones = await generarOpcionesDias(pool, chat.id_clinica_seleccionada);
             const idx = parseInt(texto) - 1;
+            // Si la lista cambió desde que se mostró (pasó la medianoche o se acabaron los turnos de
+            // hoy), el número ya no apunta al mismo día: se vuelve a mostrar en vez de agendar otro.
+            if (chat.diasMostrados && chat.diasMostrados.join() !== opciones.map(d => d.value).join()) {
+                chat.diasMostrados = opciones.map(d => d.value); sesionesConversacion.set(msg.from, chat);
+                return await msg.reply(`📅 *DÍAS DISPONIBLES ACTUALIZADOS, ELIJA EL DÍA DE SU CITA:*\n\n${opciones.map((d,i) => `${i+1}️⃣ ${d.label}`).join('\n')}${navFooter}`);
+            }
             if (opciones[idx]) {
                 chat.fechaSeleccionada = opciones[idx].value; chat.fechaLabel = opciones[idx].label;
                 
@@ -597,7 +609,7 @@ client.on('message', async (msg) => {
                 const finIngresada = sumarMediaHora(horaIngresada);
                 const choque = await pool.request()
                     .input('doc', sql.Int, chat.idDoctorSeleccionado)
-                    .input('f', sql.Date, chat.fechaSeleccionada)
+                    .input('f', sql.Date, fechaSQL(chat.fechaSeleccionada))
                     .input('inicioNuevo', horaIngresada)
                     .input('finNuevo', finIngresada)
                     .query(`
@@ -711,7 +723,7 @@ client.on('message', async (msg) => {
 
                 case "7":
                     if (chat.id_rol === 1 || chat.id_rol === 3) {
-                        const hoy = new Date().toISOString().split('T')[0];
+                        const hoy = ahoraEcuador(); // fecha local: con texto, el driver filtraba un día menos
                         const esAdmin = chat.id_rol === 1;
                         const resCitas = await pool.request()
                             .input('fecha', sql.Date, hoy)
@@ -798,9 +810,13 @@ client.on('message', async (msg) => {
                     // conversación (no está a mitad de un flujo como registro o login) — si
                     // además llega fuera de horario, se trata como posible emergencia en vez
                     // de simplemente decir "opción no válida".
-                    if (estaFueraDeHorario()) {
+                    if (estaFueraDeHorario(await obtenerHorarioSede(pool, chat.id_clinica_seleccionada))) {
                         dispararAlertaEmergencia(chat.id_clinica_seleccionada, numeroDB, textoOriginal)
                             .catch(err => console.error('❌ [GUARDIA]: Error disparando alerta de emergencia:', err.message));
+                        // Atención nocturna activada en Sucursales: se ofrece el menú para que pueda agendar
+                        if (await tieneAtencionNocturna(pool, chat.id_clinica_seleccionada)) {
+                            return await msg.reply(`¡Hola! 👋 Soy *Mini Doctor*, tu asistente de *${nombreClinica}*. 🦷✨\n\n¿En qué puedo apoyarte hoy?\n\n🏠 *MENÚ PRINCIPAL*\n\n1️⃣ Horarios\n2️⃣ Servicios\n3️⃣ Especialidades\n4️⃣ Agendar Cita\n5️⃣ Consultar Cita\n6️⃣ Ubicaciones`);
+                        }
                         return await msg.reply("🕒 En este momento nos encontramos fuera del horario de atención. Hemos recibido tu mensaje y te responderemos tan pronto retomemos nuestra jornada laboral. No es necesario volver a escribir. ¡Gracias por tu paciencia y comprensión! 😊" + navFooter);
                     }
                     return await msg.reply("⚠️ Opción no válida. Escriba *Menu* o *0* para ver las opciones.");
@@ -868,22 +884,26 @@ function normalizarFechaSQL(fechaDb) {
 
 const cron = require('node-cron');
 
-// DISPARADOR AUTOMÁTICO: Todos los días a las 09:00 AM
-cron.schedule('0 9 * * *', async () => {
-    console.log("🤖 Ejecutando recordatorio automático de citas...");
+// DISPARADOR AUTOMÁTICO: cada minuto revisa qué sedes tienen su recordatorio a esta hora
+// (configurable en Sucursales; 09:00 si no se cambió)
+cron.schedule('* * * * *', async () => {
     try {
+        const ahora = ahoraEcuador();
+        const horaActual = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
         const pool = await getConnection();
-        const mañana = new Date(); 
+        const sedes = await sedesConRecordatorioA(pool, horaActual);
+        if (!sedes.length) return;
+        console.log("🤖 Ejecutando recordatorio automático de citas...");
+        const mañana = ahoraEcuador();
         mañana.setDate(mañana.getDate() + 1);
-        const fBusqueda = mañana.toISOString().split('T')[0];
 
         const citas = await pool.request()
-            .input('f', sql.Date, fBusqueda)
+            .input('f', sql.Date, mañana) // fecha local: con texto, el driver filtraba un día menos
             .query(`SELECT P.Telefono, P.Nombres, LEFT(CAST(C.Hora_Inicio AS VARCHAR), 5) as Hora, CL.Nombre_Clinica 
                     FROM Citas C 
                     INNER JOIN Pacientes P ON C.ID_Paciente = P.ID_Paciente 
                     INNER JOIN CLINICAS CL ON C.ID_Clinica = CL.ID_Clinica
-                    WHERE C.Fecha_Cita = @f AND C.Estado = 'Pendiente'`);
+                    WHERE C.Fecha_Cita = @f AND C.Estado = 'Confirmada' AND C.ID_Clinica IN (${sedes.map(Number).join(',')})`);
 
         for (const c of citas.recordset) {
             await enviarMensaje(c.Telefono, `🗓️ *RECORDATORIO*: Hola ${c.Nombres}, le recordamos su cita para mañana a las *${c.Hora}* en nuestra sede *${c.Nombre_Clinica}*. ¡Le esperamos!`);

@@ -96,6 +96,18 @@ async function ensureSchemaExtendida(pool) {
         console.log('✅ [Schema]: Tabla Clinica_Horarios creada.');
     });
 
+    await paso('agregar Clinicas.Bot_Atencion_Nocturna', async () => {
+        if (await existeColumna(pool, 'Clinicas', 'Bot_Atencion_Nocturna')) return;
+        await pool.request().query('ALTER TABLE Clinicas ADD Bot_Atencion_Nocturna BIT NOT NULL DEFAULT 0');
+        console.log('✅ [Schema]: Columna Clinicas.Bot_Atencion_Nocturna creada.');
+    });
+
+    await paso('agregar Clinicas.Bot_Hora_Recordatorio', async () => {
+        if (await existeColumna(pool, 'Clinicas', 'Bot_Hora_Recordatorio')) return;
+        await pool.request().query('ALTER TABLE Clinicas ADD Bot_Hora_Recordatorio VARCHAR(5) NULL'); // NULL = 09:00
+        console.log('✅ [Schema]: Columna Clinicas.Bot_Hora_Recordatorio creada.');
+    });
+
     await paso('sembrar catálogo de Especialidades', async () => {
         const count = await pool.request().query('SELECT COUNT(*) as c FROM Especialidades');
         if (count.recordset[0].c > 0) return;

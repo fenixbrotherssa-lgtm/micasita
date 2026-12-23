@@ -6,19 +6,6 @@
 const { getConnection, sql } = require('../config/db');
 const { enviarPushAUsuarios } = require('./pushService');
 
-// Mismo horario que el bot ya anuncia en su menú (whatsappService.js, opción "1").
-// Duplicar esta constante aquí es intencional para la v1 — migrar a una tabla de
-// horarios real es un proyecto aparte si se necesita más adelante.
-function estaFueraDeHorario(fecha = new Date()) {
-    const dia = fecha.getDay(); // 0=domingo … 6=sábado
-    const minutos = fecha.getHours() * 60 + fecha.getMinutes();
-    const desde = (h, m) => h * 60 + m;
-
-    if (dia === 0) return true; // domingo cerrado
-    if (dia >= 1 && dia <= 5) return !(minutos >= desde(9, 0) && minutos <= desde(17, 30));
-    return !(minutos >= desde(9, 0) && minutos <= desde(15, 30)); // sábado
-}
-
 async function dispararAlertaEmergencia(id_clinica, numeroPaciente, mensajeOriginal) {
     const pool = await getConnection();
 
@@ -61,4 +48,4 @@ async function dispararAlertaEmergencia(id_clinica, numeroPaciente, mensajeOrigi
     });
 }
 
-module.exports = { dispararAlertaEmergencia, estaFueraDeHorario };
+module.exports = { dispararAlertaEmergencia };

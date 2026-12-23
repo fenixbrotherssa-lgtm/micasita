@@ -191,6 +191,14 @@
                 <div class="form-group full-width">
                     <label><i class="fas fa-clock"></i> Horarios de Atención</label>
                     <div id="s-horarios-grid" class="horarios-grid"></div>
+                    <label class="bot-nocturno">
+                        <input type="checkbox" id="s-bot-nocturno">
+                        <span><strong>Atención nocturna del bot</strong><br>Fuera de este horario, el bot de WhatsApp muestra el menú para agendar en vez del aviso de "fuera de horario".</span>
+                    </label>
+                    <label class="bot-nocturno">
+                        <input type="time" id="s-bot-recordatorio" value="09:00">
+                        <span><strong>Hora de los recordatorios</strong><br>A esta hora el bot avisa por WhatsApp a los pacientes que tienen cita al día siguiente.</span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -249,6 +257,10 @@
     .horario-fila .dia-nombre { font-weight: 600; color: #334155; }
     .horario-fila input[type="time"] { width: 100%; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.82rem; }
     .horario-fila input[type="time"]:disabled { background: #f1f5f9; color: #cbd5e1; }
+    .form-group label.bot-nocturno { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 10px 12px; border: 1.5px solid #e2e8f0; border-radius: 10px; font-size: 0.8rem; color: #64748b; cursor: pointer; }
+    .form-group .bot-nocturno input { width: auto; margin-top: 2px; }
+    .form-group .bot-nocturno input[type="time"] { width: 120px; flex-shrink: 0; padding: 6px 8px; font-size: 0.82rem; }
+    .bot-nocturno strong { color: #334155; }
     .horario-fila label.cerrado-toggle { display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: #64748b; cursor: pointer; }
 
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }

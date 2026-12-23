@@ -188,6 +188,8 @@ window.mostrarModalSucursal = function() {
     // Especialidades/horarios: sede nueva arranca sin nada marcado/configurado.
     _especialidadesSeleccionadas = new Set();
     renderHorariosGrid({});
+    document.getElementById('s-bot-nocturno').checked = false;
+    document.getElementById('s-bot-recordatorio').value = '09:00';
     cargarCatalogoEspecialidades();
 };
 
@@ -234,6 +236,9 @@ window.prepararEdicion = async function(id) {
             
             document.getElementById('modal-titulo').innerText = "Editar Sucursal";
             document.getElementById('modal-sucursal').style.display = 'flex';
+
+            document.getElementById('s-bot-nocturno').checked = !!clinica.Bot_Atencion_Nocturna;
+            document.getElementById('s-bot-recordatorio').value = clinica.Bot_Hora_Recordatorio || '09:00';
 
             // Especialidades/horarios reales de esta sede.
             _especialidadesSeleccionadas = new Set();
@@ -347,7 +352,7 @@ window.guardarClinicaActualizada = async function() {
             if (idFinal) {
                 const [respEsp, respHor] = await Promise.all([
                     window.api.put(`/clinicas/${idFinal}/especialidades`, { ids_especialidad: Array.from(_especialidadesSeleccionadas) }),
-                    window.api.put(`/clinicas/${idFinal}/horarios`, { horarios: leerHorariosDelFormulario() })
+                    window.api.put(`/clinicas/${idFinal}/horarios`, { horarios: leerHorariosDelFormulario(), bot_atencion_nocturna: document.getElementById('s-bot-nocturno').checked, bot_hora_recordatorio: document.getElementById('s-bot-recordatorio').value })
                 ]);
                 if (respEsp.status === 'Error' || respHor.status === 'Error') {
                     avisoExtra = ' (ojo: especialidades/horarios no se guardaron completos, revísalos)';

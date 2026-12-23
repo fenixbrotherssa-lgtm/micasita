@@ -293,7 +293,7 @@ const obtenerHorariosClinica = async (req, res) => {
 
 const guardarHorariosClinica = async (req, res) => {
     const { id } = req.params;
-    const { horarios } = req.body; // array de {dia, apertura, cierre, cerrado}
+    const { horarios, bot_atencion_nocturna, bot_hora_recordatorio } = req.body; // horarios: array de {dia, apertura, cierre, cerrado}
     try {
         const pool = await getConnection();
         await pool.request().input('id', sql.Int, id).query("DELETE FROM Clinica_Horarios WHERE ID_Clinica = @id");
@@ -310,6 +310,20 @@ const guardarHorariosClinica = async (req, res) => {
                     INSERT INTO Clinica_Horarios (ID_Clinica, Dia_Semana, Hora_Apertura, Hora_Cierre, Cerrado)
                     VALUES (@id, @dia, @apertura, @cierre, @cerrado)
                 `);
+        }
+        // Una app anterior no envía estos campos: en ese caso se respeta lo que ya tenía la sede
+        if (typeof bot_hora_recordatorio === 'string') {
+            const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(bot_hora_recordatorio) ? bot_hora_recordatorio : null; // null = 09:00
+            await pool.request()
+                .input('id', sql.Int, id)
+                .input('hora', sql.VarChar, hora)
+                .query("UPDATE Clinicas SET Bot_Hora_Recordatorio = @hora WHERE ID_Clinica = @id");
+        }
+        if (typeof bot_atencion_nocturna === 'boolean') {
+            await pool.request()
+                .input('id', sql.Int, id)
+                .input('nocturna', sql.Bit, bot_atencion_nocturna)
+                .query("UPDATE Clinicas SET Bot_Atencion_Nocturna = @nocturna WHERE ID_Clinica = @id");
         }
         res.json({ status: "Success", message: "Horarios actualizados correctamente" });
     } catch (error) {
